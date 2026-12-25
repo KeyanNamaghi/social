@@ -33,6 +33,15 @@ const [host] = phones
 const all = (fn) => Promise.all(phones.map(fn))
 const tv = () => get(null)
 const byId = (id) => phones.find((p) => p.id === id)
+// Two people want the same picture: only one gets it.
+await Promise.all(phones.slice(0, 2).map((p) => act(p.key, { type: "picture", pic: "santa" })))
+await act(phones[2].key, { type: "picture", pic: "constructor" })
+await act(phones[3].key, { type: "picture", pic: "robin" })
+await act(phones[3].key, { type: "picture", pic: "moon" })
+await act(phones[4].key, { type: "picture", pic: "robin" })
+const pics = (await tv()).players.map((p) => p.pic)
+assert.equal(pics.filter((p) => p === "santa").length, 1, "nobody shares a picture")
+assert.deepEqual(pics.slice(2), [null, "moon", "robin", null, null, null], "only real pictures, and changing frees the old one")
 const scribble = [{ c: 1, w: 8, p: [100, 100, 500, 900, 900, 100] }]
 
 if (process.argv[3] === "timer") {

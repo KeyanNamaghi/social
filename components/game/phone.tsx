@@ -12,6 +12,7 @@ import { useParty } from "@/hooks/use-party"
 import { MIN_PLAYERS, minPlayers, type Action, type GameKind, type GameView, type View } from "@/lib/game/types"
 import { Avatar, GAMES, nameList, playerOf } from "./bits"
 import { AgentsPhone } from "./phone-agents"
+import { PictureScreen } from "./phone-picture"
 import { DialPhone } from "./phone-dial"
 import { ForeheadPhone } from "./phone-forehead"
 import { ImposterPhone } from "./phone-imposter"
@@ -28,16 +29,21 @@ export type PhoneProps<G extends GameView = GameView> = {
 
 export function Phone({ needsCode, givenCode }: { needsCode: boolean; givenCode: string }) {
   const { view, at, lost, act, join } = useParty()
+  // Opens by itself for anyone without a picture yet, unless they've said no.
+  const [choosing, setChoosing] = useState<boolean | null>(null)
   if (!view) {
     return <Screen><p className="m-auto text-muted-foreground">{lost ? "Can't reach the game. Check your connection." : "Joining…"}</p></Screen>
   }
   if (!view.me) return <Join {...{ join, needsCode, givenCode }} />
 
   const { game, me } = view
+  if (!game?.roster.includes(me) && (choosing ?? !playerOf(view, me).pic)) {
+    return <Screen><PictureScreen view={view} act={(a) => { setChoosing(true); return act(a) }} onDone={() => setChoosing(false)} /></Screen>
+  }
   return (
     <Screen>
       {lost && <p role="status" className="rounded-lg bg-accent px-3 py-2 text-center text-sm font-medium text-accent-foreground">Connection lost. Trying again…</p>}
-      <Header view={view} act={act} />
+      <Header view={view} act={act} onPicture={() => setChoosing(true)} />
       {!game && <Lobby view={view} act={act} />}
       {game && !game.roster.includes(me) && (
         <Message title="A game is under way">You&apos;re in. You&apos;ll join when the next one starts, so watch the TV for now.</Message>
@@ -142,13 +148,20 @@ export function PlayAgain({ kind, act }: { kind: GameKind; act: PhoneProps["act"
   )
 }
 
-function Header({ view, act }: { view: View; act: PhoneProps["act"] }) {
+function Header({ view, act, onPicture }: { view: View; act: PhoneProps["act"]; onPicture: () => void }) {
   const [asking, setAsking] = useState(false)
   const me = playerOf(view, view.me!)
   return (
     <header className="flex min-h-11 items-center gap-2.5">
-      <Avatar player={me} className="size-8" />
-      <span className="truncate font-medium">{me.name}</span>
+      {view.game?.roster.includes(me.id) ? (
+        <><Avatar player={me} /><span className="truncate font-medium">{me.name}</span></>
+      ) : (
+        <button type="button" onClick={onPicture} aria-label={`${me.name}, change your picture`}
+          className="flex min-h-11 min-w-0 items-center gap-2.5 rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring">
+          <Avatar player={me} /><span className="truncate font-medium">{me.name}</span>
+          <span className="shrink-0 text-sm text-muted-foreground underline underline-offset-4">Change picture</span>
+        </button>
+      )}
       <Button variant="ghost" className="ml-auto h-11 px-3 text-muted-foreground" onClick={() => setAsking(true)}>
         {view.game ? <><X />End game</> : "Leave"}
       </Button>

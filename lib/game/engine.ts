@@ -1,5 +1,6 @@
 import { ARTIST_WORDS, DIAL_SCALES, IMPOSTER_WORDS, LIKELY_PROMPTS, TELEPHONE_STARTERS } from "./content"
 import { drawFresh, moveOn, shuffle } from "./core"
+import { isPicture, type PictureId } from "./pictures"
 import {
   isShoutOver, isTeamGame, newTeamGame, teamAct, teamForce, teamNext, teamRemove, teamView, teamWaiting, type TeamGame,
 } from "./team-games"
@@ -15,7 +16,7 @@ import {
   type View,
 } from "./types"
 
-type Player = { id: string; key: string; name: string; color: number; score: number }
+type Player = { id: string; key: string; name: string; color: number; pic?: PictureId | null; score: number }
 
 type Imposter = {
   kind: "imposter" | "artist"
@@ -385,7 +386,10 @@ export function tick(s: State) {
   }
 }
 
-export function join(s: State, rawName: unknown, online: Set<string>): { key: string } | { error: string } {
+/** Everyone's picture is different, because the TV often shows it without a name. */
+const isFree = (s: State, pic: PictureId, id?: string) => !s.players.some((p) => p.pic === pic && p.id !== id)
+
+export function join(s: State, rawName: unknown, online: Set<string>, pic?: unknown): { key: string } | { error: string } {
   const name = String(rawName ?? "").replace(/\s+/g, " ").trim().slice(0, NAME_MAX)
   if (!name) return { error: "Enter your name to join." }
   const existing = s.players.find((p) => p.name.toLowerCase() === name.toLowerCase())
@@ -400,7 +404,7 @@ export function join(s: State, rawName: unknown, online: Set<string>): { key: st
   const color = Array.from({ length: 16 }, (_, i) => i).find((i) => !taken.includes(i)) ?? 0
   const player: Player = {
     id: crypto.randomUUID().slice(0, 8), key: crypto.randomUUID(),
-    name, color, score: 0,
+    name, color, score: 0, pic: isPicture(pic) && isFree(s, pic) ? pic : null,
   }
   s.players.push(player)
   s.v++
@@ -413,6 +417,10 @@ export function act(s: State, key: string, a: Action) {
   s.v++
   if (a.type === "start") {
     if (isFinished(s.game) && ["imposter", "likely", "telephone", "dial", "artist", "agents", "forehead"].includes(a.game)) startGame(s, a.game)
+    return
+  }
+  if (a.type === "picture") {
+    if (a.pic === null || (isPicture(a.pic) && isFree(s, a.pic, me.id))) me.pic = a.pic
     return
   }
   if (a.type === "end") {
@@ -478,7 +486,7 @@ export function viewFor(s: State, key: string | null, online: Set<string>): View
     // Changes whenever this view would, including when someone's phone goes to sleep.
     tag: [s.v, me ?? "", ...s.players.map((p) => (online.has(p.key) ? 1 : 0))].join("."),
     me,
-    players: s.players.map(({ id, key: k, name, color, score }) => ({ id, name, color, score, online: online.has(k) })),
+    players: s.players.map(({ id, key: k, name, color, pic, score }) => ({ id, name, color, pic: pic ?? null, score, online: online.has(k) })),
     game: s.game ? gameView(s, s.game, me) : null,
   }
 }

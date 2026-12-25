@@ -1,9 +1,11 @@
 export type Stroke = { c: number; w: number; p: number[] } // p = flat x,y pairs on a 1000x1000 grid
 export type Entry = { by: string } & ({ type: "text"; text: string } | { type: "drawing"; strokes: Stroke[] })
 
+import type { PictureId } from "./pictures"
+
 export type GameKind = "imposter" | "likely" | "telephone" | "dial" | "artist" | "agents" | "forehead"
 
-export type PlayerView = { id: string; name: string; color: number; online: boolean; score: number }
+export type PlayerView = { id: string; name: string; color: number; pic: PictureId | null; online: boolean; score: number }
 
 type Base = {
   /** Identifies this exact moment of the game, so late or double taps are ignored. */
@@ -114,6 +116,7 @@ export type Action =
   | { type: "start"; game: GameKind }
   | { type: "end" }
   | { type: "leave" }
+  | { type: "picture"; pic: PictureId | null }
   | { type: "remove"; id: string }
   | { type: "ready"; token: string }
   | { type: "next"; token: string }

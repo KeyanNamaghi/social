@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react"
 import { cn } from "@/lib/utils"
+import { Picture } from "./pictures"
 import type { Entry, GameKind, PlayerView, Stroke, View } from "@/lib/game/types"
 
 export const GAMES: Record<GameKind, { name: string; blurb: string }> = {
@@ -16,17 +17,17 @@ export const GAMES: Record<GameKind, { name: string; blurb: string }> = {
 
 const COLORS = ["#f2b94b", "#ef8a80", "#8fd3f0", "#c3a6f2", "#a5dc86", "#f5a462", "#f3a9cf", "#7fdcc4", "#e3d5b0", "#9fb4f5", "#d9e067", "#e59be8", "#c9c9c9", "#ffcf9e", "#8ed1a5", "#bfe3ff"]
 
-const NOBODY: PlayerView = { id: "", name: "Someone", color: 12, online: false, score: 0 }
+const NOBODY: PlayerView = { id: "", name: "Someone", color: 12, pic: null, online: false, score: 0 }
 export const playerOf = (view: View, id: string) => view.players.find((p) => p.id === id) ?? NOBODY
 
 export function Avatar({ player, className }: { player: PlayerView; className?: string }) {
   return (
     <span
       aria-hidden
-      className={cn("font-heading inline-grid size-9 shrink-0 place-items-center rounded-full text-[1em] leading-none font-bold text-[#0c2b20]", className)}
+      className={cn("font-heading inline-grid size-9 shrink-0 place-items-center overflow-hidden rounded-full text-[1em] leading-none font-bold text-[#0c2b20]", className)}
       style={{ background: COLORS[player.color % COLORS.length] }}
     >
-      {player.name.slice(0, 1).toUpperCase()}
+      {player.pic ? <Picture id={player.pic} /> : player.name.slice(0, 1).toUpperCase()}
     </span>
   )
 }

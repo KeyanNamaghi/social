@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import type { Action, View } from "@/lib/game/types"
 
 const KEY = "party-key"
+const PIC = "party-picture"
 const POLL_MS = 1000
 
 /** Keeps a phone (or the TV, as a spectator) in step with the server. */
@@ -58,6 +59,7 @@ export function useParty(tvCode?: string | null) {
 
   const act = useCallback(async (action: Action) => {
     if (!key.current) return
+    if (action.type === "picture") localStorage.setItem(PIC, action.pic ?? "") // offered again next time they join
     const send = () =>
       fetch("/api/action", {
         method: "POST",
@@ -79,7 +81,7 @@ export function useParty(tvCode?: string | null) {
       const res = await fetch("/api/join", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ name, code }),
+        body: JSON.stringify({ name, code, pic: localStorage.getItem(PIC) }),
       })
       const body = await res.json()
       if (body.error) return body.error
