@@ -1,0 +1,420 @@
+import { IMPOSTER_WORDS, LIKELY_PROMPTS, TELEPHONE_STARTERS } from "./content"
+import {
+  MIN_PLAYERS,
+  type Action,
+  type Entry,
+  type GameKind,
+  type GameView,
+  type Stroke,
+  type View,
+} from "./types"
+
+type Player = { id: string; key: string; name: string; color: number; score: number }
+
+type Imposter = {
+  kind: "imposter"
+  phase: "deal" | "clues" | "vote" | "guess" | "result"
+  roster: string[]
+  category: string
+  word: string
+  imposterId: string
+  options: string[]
+  ready: Set<string>
+  votes: Map<string, string>
+  caught: boolean
+  guess: string | null
+}
+type Likely = {
+  kind: "likely"
+  phase: "vote" | "result" | "final"
+  roster: string[]
+  prompts: string[]
+  round: number
+  votes: Map<string, string>
+  winners: { title: string; ids: string[] }[]
+}
+type Telephone = {
+  kind: "telephone"
+  phase: "play" | "reveal" | "done"
+  roster: string[]
+  total: number
+  step: number
+  deadline: number
+  chains: Entry[][]
+  submitted: Map<string, Entry>
+  suggestions: Map<string, string[]>
+  chain: number
+  shown: number
+}
+type Game = Imposter | Likely | Telephone
+
+export type State = {
+  v: number
+  tokenSeq: number
+  players: Player[]
+  game: Game | null
+  used: Set<string>
+}
+
+const LIKELY_ROUNDS = 10
+const MAX_TELEPHONE_STEPS = 7
+const SUBMIT_GRACE = 4_000
+export const NAME_MAX = 14
+export const TEXT_MAX = 80
+
+export function createState(): State {
+  // Starting from the clock means phones notice if the server was restarted.
+  return { v: Date.now(), tokenSeq: 0, players: [], game: null, used: new Set() }
+}
+
+// ---------- helpers ----------
+
+function shuffle<T>(items: readonly T[]): T[] {
+  const a = [...items]
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    ;[a[i], a[j]] = [a[j], a[i]]
+  }
+  return a
+}
+
+/** Draws items not yet seen tonight, starting over once they run out. */
+function drawFresh(s: State, pool: string[], n: number): string[] {
+  let fresh = pool.filter((x) => !s.used.has(x))
+  if (fresh.length < n) {
+    pool.forEach((x) => s.used.delete(x))
+    fresh = pool
+  }
+  const picked = shuffle(fresh).slice(0, n)
+  picked.forEach((x) => s.used.add(x))
+  return picked
+}
+
+const token = (s: State) => String(s.tokenSeq)
+const moveOn = (s: State) => void s.tokenSeq++
+
+function waitingOn(s: State): string[] {
+  const g = s.game
+  if (!g) return []
+  const present = g.roster.filter((id) => s.players.some((p) => p.id === id))
+  if (g.kind === "imposter") {
+    if (g.phase === "deal") return present.filter((id) => !g.ready.has(id))
+    if (g.phase === "vote") return present.filter((id) => !g.votes.has(id))
+    if (g.phase === "guess") return [g.imposterId]
+  }
+  if (g.kind === "likely" && g.phase === "vote") return present.filter((id) => !g.votes.has(id))
+  if (g.kind === "telephone" && g.phase === "play") return present.filter((id) => !g.submitted.has(id))
+  return []
+}
+
+function countVotes(votes: Map<string, string>) {
+  const counts = new Map<string, number>()
+  for (const target of votes.values()) counts.set(target, (counts.get(target) ?? 0) + 1)
+  return counts
+}
+
+function leaders(votes: Map<string, string>): string[] {
+  const counts = countVotes(votes)
+  const top = Math.max(0, ...counts.values())
+  return top === 0 ? [] : [...counts].filter(([, n]) => n === top).map(([id]) => id)
+}
+
+// ---------- starting games ----------
+
+function startGame(s: State, kind: GameKind) {
+  const roster = shuffle(s.players.map((p) => p.id))
+  if (roster.length < MIN_PLAYERS) return
+  if (kind === "imposter") {
+    const [word] = drawFresh(s, Object.values(IMPOSTER_WORDS).flat(), 1)
+    const [category, words] = Object.entries(IMPOSTER_WORDS).find(([, list]) => list.includes(word))!
+    s.game = {
+      kind, phase: "deal", roster, category, word,
+      imposterId: roster[Math.floor(Math.random() * roster.length)],
+      options: shuffle([word, ...shuffle(words.filter((w) => w !== word)).slice(0, 5)]),
+      ready: new Set(), votes: new Map(), caught: false, guess: null,
+    }
+  } else if (kind === "likely") {
+    s.game = {
+      kind, phase: "vote", roster, round: 0,
+      prompts: drawFresh(s, LIKELY_PROMPTS, LIKELY_ROUNDS),
+      votes: new Map(), winners: [],
+    }
+  } else {
+    // An odd number of steps means every chain ends on a written guess.
+    const longest = Math.min(roster.length, MAX_TELEPHONE_STEPS)
+    const starters = shuffle(TELEPHONE_STARTERS)
+    s.game = {
+      kind, phase: "play", roster,
+      total: longest % 2 ? longest : longest - 1,
+      step: 0, deadline: 0,
+      chains: roster.map(() => []),
+      submitted: new Map(),
+      suggestions: new Map(roster.map((id, i) => [id, [0, 1, 2].map((k) => starters[(i * 3 + k) % starters.length])])),
+      chain: 0, shown: 1,
+    }
+    setDeadline(s.game)
+  }
+  moveOn(s)
+}
+
+// ---------- telephone ----------
+
+const modeOf = (step: number) => (step % 2 ? "drawing" : "text") as "drawing" | "text"
+
+function setDeadline(g: Telephone) {
+  const seconds = g.step === 0 ? 60 : modeOf(g.step) === "drawing" ? 90 : 60
+  g.deadline = Date.now() + seconds * 1000
+}
+
+/** Which chain a player is holding at the current step: everyone passes to the next seat. */
+function chainFor(g: Telephone, playerId: string) {
+  const n = g.roster.length
+  return (g.roster.indexOf(playerId) - g.step + n * n) % n
+}
+
+function advanceTelephone(s: State, g: Telephone) {
+  for (const id of g.roster) {
+    const blank: Entry = modeOf(g.step) === "drawing"
+      ? { by: id, type: "drawing", strokes: [] }
+      : { by: id, type: "text", text: g.step === 0 ? g.suggestions.get(id)![0] : "No idea!" }
+    g.chains[chainFor(g, id)].push(g.submitted.get(id) ?? blank)
+  }
+  g.submitted = new Map()
+  g.step++
+  if (g.step >= g.total) g.phase = "reveal"
+  else setDeadline(g)
+  moveOn(s)
+}
+
+function cleanStrokes(input: unknown): Stroke[] {
+  if (!Array.isArray(input)) return []
+  let budget = 6_000 // keeps a whole game small enough to save in one go
+  const out: Stroke[] = []
+  for (const raw of input.slice(0, 1500)) {
+    if (!raw || !Array.isArray(raw.p)) continue
+    const p = (raw.p as unknown[]).slice(0, budget).map((n) => Math.max(0, Math.min(1000, Math.round(Number(n) || 0))))
+    if (p.length % 2) p.pop()
+    if (p.length < 2) continue
+    budget -= p.length
+    out.push({ c: Math.max(0, Math.min(7, Number(raw.c) | 0)), w: Math.max(2, Math.min(80, Number(raw.w) || 10)), p })
+  }
+  return out
+}
+
+// ---------- moving games on ----------
+
+/** Resolves the current phase with whatever has been submitted so far. */
+function resolvePhase(s: State) {
+  const g = s.game
+  if (!g) return
+  if (g.kind === "imposter") {
+    if (g.phase === "deal") g.phase = "clues"
+    else if (g.phase === "vote") {
+      const top = leaders(g.votes)
+      g.caught = top.length === 1 && top[0] === g.imposterId
+      g.phase = g.caught ? "guess" : "result"
+      if (!g.caught) award(s, [g.imposterId], 2)
+    } else if (g.phase === "guess") {
+      g.phase = "result"
+      if (g.guess === g.word) award(s, [g.imposterId], 1)
+      else award(s, g.roster.filter((id) => id !== g.imposterId), 1)
+    } else return
+    moveOn(s)
+  } else if (g.kind === "likely" && g.phase === "vote") {
+    g.winners.push({ title: g.prompts[g.round], ids: leaders(g.votes) })
+    g.phase = "result"
+    moveOn(s)
+  } else if (g.kind === "telephone" && g.phase === "play") {
+    advanceTelephone(s, g)
+  }
+}
+
+function award(s: State, ids: string[], points: number) {
+  for (const p of s.players) if (ids.includes(p.id)) p.score += points
+}
+
+function next(s: State) {
+  const g = s.game
+  if (!g) return
+  if (g.kind === "imposter") {
+    if (g.phase === "clues") {
+      g.phase = "vote"
+      moveOn(s)
+    } else if (g.phase === "result") startGame(s, "imposter")
+  } else if (g.kind === "likely" && g.phase === "result") {
+    if (g.round + 1 >= g.prompts.length) g.phase = "final"
+    else {
+      g.round++
+      g.votes = new Map()
+      g.phase = "vote"
+    }
+    moveOn(s)
+  } else if (g.kind === "telephone" && g.phase === "reveal") {
+    if (g.shown < g.chains[g.chain].length) g.shown++
+    else if (g.chain + 1 < g.chains.length) {
+      g.chain++
+      g.shown = 1
+    } else g.phase = "done"
+    moveOn(s)
+  }
+}
+
+function isFinished(g: Game | null) {
+  return !g || g.phase === "result" && g.kind === "imposter" || g.phase === "final" || g.phase === "done"
+}
+
+function removePlayer(s: State, id: string) {
+  s.players = s.players.filter((p) => p.id !== id)
+  const g = s.game
+  if (!g) return
+  if (g.kind !== "telephone") {
+    g.roster = g.roster.filter((x) => x !== id)
+    // A vote for someone who has gone doesn't count, so those voters choose again.
+    if (g.phase === "vote") {
+      g.votes.delete(id)
+      for (const [voter, target] of g.votes) if (target === id) g.votes.delete(voter)
+    }
+  }
+  if (s.players.length < MIN_PLAYERS || (g.kind === "imposter" && g.phase !== "result" && g.imposterId === id)) {
+    s.game = null
+    moveOn(s)
+  }
+}
+
+// ---------- public API ----------
+
+/** Has the drawing timer run out? */
+export function isDue(s: State) {
+  const g = s.game
+  return g?.kind === "telephone" && g.phase === "play" && Date.now() > g.deadline + SUBMIT_GRACE
+}
+
+export function tick(s: State) {
+  if (s.game?.kind === "telephone" && isDue(s)) {
+    advanceTelephone(s, s.game)
+    s.v++
+  }
+}
+
+export function join(s: State, rawName: unknown, online: Set<string>): { key: string } | { error: string } {
+  const name = String(rawName ?? "").replace(/\s+/g, " ").trim().slice(0, NAME_MAX)
+  if (!name) return { error: "Enter your name to join." }
+  const existing = s.players.find((p) => p.name.toLowerCase() === name.toLowerCase())
+  if (existing) {
+    // Same person coming back from another browser, unless that name is in use right now.
+    if (online.has(existing.key)) return { error: `${existing.name} is already playing. Try another name.` }
+    s.v++
+    return { key: existing.key }
+  }
+  if (s.players.length >= 16) return { error: "The game is full." }
+  const taken = s.players.map((p) => p.color)
+  const color = Array.from({ length: 16 }, (_, i) => i).find((i) => !taken.includes(i)) ?? 0
+  const player: Player = {
+    id: crypto.randomUUID().slice(0, 8), key: crypto.randomUUID(),
+    name, color, score: 0,
+  }
+  s.players.push(player)
+  s.v++
+  return { key: player.key }
+}
+
+export function act(s: State, key: string, a: Action) {
+  const me = s.players.find((p) => p.key === key)
+  if (!me) return
+  s.v++
+  if (a.type === "start") {
+    if (isFinished(s.game) && ["imposter", "likely", "telephone"].includes(a.game)) startGame(s, a.game)
+    return
+  }
+  if (a.type === "end") {
+    s.game = null
+    return moveOn(s)
+  }
+  if (a.type === "leave" || a.type === "remove") {
+    removePlayer(s, a.type === "leave" ? me.id : a.id)
+  } else {
+    const g = s.game
+    if (!g || a.token !== token(s)) return
+    if (a.type === "next") return next(s)
+    if (a.type === "force") return resolvePhase(s)
+    if (!g.roster.includes(me.id)) return
+    if (a.type === "ready" && g.kind === "imposter" && g.phase === "deal") g.ready.add(me.id)
+    if (a.type === "vote" && g.kind !== "telephone" && g.phase === "vote" && g.roster.includes(a.target)) {
+      if (g.kind === "imposter" && a.target === me.id) return
+      g.votes.set(me.id, a.target)
+    }
+    if (a.type === "guess" && g.kind === "imposter" && g.phase === "guess" && me.id === g.imposterId && g.options.includes(a.word)) {
+      g.guess = a.word
+      return resolvePhase(s)
+    }
+    if (a.type === "submit" && g.kind === "telephone" && g.phase === "play") {
+      if (modeOf(g.step) === "drawing") g.submitted.set(me.id, { by: me.id, type: "drawing", strokes: cleanStrokes(a.strokes) })
+      else {
+        const text = String(a.text ?? "").trim().slice(0, TEXT_MAX)
+        if (text) g.submitted.set(me.id, { by: me.id, type: "text", text })
+      }
+    }
+  }
+  // Everyone's in? Move on automatically.
+  const g = s.game
+  const collecting = g && (g.phase === "deal" || g.phase === "vote" || g.phase === "play")
+  if (collecting && waitingOn(s).length === 0) resolvePhase(s)
+}
+
+/** What one phone (or the TV, when key is null) is allowed to see. */
+export function viewFor(s: State, key: string | null, online: Set<string>): View {
+  const me = s.players.find((p) => p.key === key)?.id ?? null
+  return {
+    v: s.v,
+    // Changes whenever this view would, including when someone's phone goes to sleep.
+    tag: [s.v, me ?? "", ...s.players.map((p) => (online.has(p.key) ? 1 : 0))].join("."),
+    me,
+    players: s.players.map(({ id, key: k, name, color, score }) => ({ id, name, color, score, online: online.has(k) })),
+    game: s.game ? gameView(s, s.game, me) : null,
+  }
+}
+
+function gameView(s: State, g: Game, me: string | null): GameView {
+  const base = { token: token(s), roster: g.roster, waiting: waitingOn(s) }
+  const playing = me !== null && g.roster.includes(me)
+  if (g.kind === "imposter") {
+    const unmasked = g.phase === "guess" || g.phase === "result"
+    const imposter = me === g.imposterId
+    return {
+      ...base, kind: g.kind, phase: g.phase, category: g.category,
+      role: playing ? { imposter, word: imposter ? null : g.word } : null,
+      myVote: (me && g.votes.get(me)) ?? null,
+      options: g.phase === "guess" ? g.options : null,
+      imposterId: unmasked ? g.imposterId : null,
+      result: g.phase === "result"
+        ? { word: g.word, votes: Object.fromEntries(g.votes), caught: g.caught, guess: g.guess }
+        : null,
+    }
+  }
+  if (g.kind === "likely") {
+    return {
+      ...base, kind: g.kind, phase: g.phase,
+      round: g.round + 1, total: g.prompts.length, prompt: g.prompts[g.round],
+      myVote: (me && g.votes.get(me)) ?? null,
+      tally: g.phase === "result"
+        ? [...countVotes(g.votes)].map(([id, count]) => ({ id, count })).sort((a, b) => b.count - a.count)
+        : null,
+      awards: g.phase === "final"
+        ? g.roster
+            .map((id) => ({ id, titles: g.winners.filter((w) => w.ids.includes(id)).map((w) => w.title) }))
+            .sort((a, b) => b.titles.length - a.titles.length)
+        : null,
+    }
+  }
+  const holding = playing && g.phase === "play" ? g.chains[chainFor(g, me)] : null
+  return {
+    ...base, kind: g.kind, phase: g.phase,
+    step: g.step + 1, total: g.total, mode: modeOf(g.step),
+    msLeft: Math.max(0, g.deadline - Date.now()),
+    source: holding?.at(-1) ?? null,
+    suggestions: (g.step === 0 && me && g.suggestions.get(me)) || [],
+    reveal: g.phase === "reveal"
+      ? { chain: g.chain + 1, chains: g.chains.length, entries: g.chains[g.chain].slice(0, g.shown), length: g.chains[g.chain].length }
+      : null,
+  }
+}

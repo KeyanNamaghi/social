@@ -1,0 +1,37 @@
+# Family games night
+
+Three party games for one group in one room: **Imposter**, **Most Likely To** and **Drawing Telephone**.
+Phones are the controllers and a TV or laptop is the shared screen. 3 to 16 players.
+
+## Play
+
+```bash
+npm install
+npm run party
+```
+
+1. On the laptop, open http://localhost:3000/tv and put it on the TV.
+2. Everyone scans the QR code (same wifi) and enters a name.
+3. Anyone picks a game.
+
+The laptop must allow incoming connections and stay awake. Many work laptops block incoming connections, so use a personal one.
+
+## Good to know
+
+- There is one shared game. On a laptop it is held in memory, so restarting clears players and scores.
+- If someone's phone dies, they can rejoin with the same name. "Skip waiting" moves on without them.
+
+## Host it on Vercel
+
+Phones and the TV open a normal website, so nothing needs to connect to the laptop. The project needs:
+
+- an Upstash Redis database (`UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` environment variables), which keeps the game for 24 hours after the last move
+- a `PARTY_CODE` environment variable, the code people need to join
+
+Then open `/tv` on the big screen, enter the code, and everyone scans the QR code.
+
+## Change things
+
+- Words, questions and drawing ideas: `lib/game/content.ts`
+- Rules, timers and scoring: `lib/game/engine.ts`
+- Test every game with 8 pretend players: start the server on another port with `npx next start -p 3100`, then run `npm run simulate`
