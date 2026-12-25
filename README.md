@@ -28,6 +28,8 @@ Phones and the TV open a normal website, so nothing needs to connect to the lapt
 - an Upstash Redis database (`UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` environment variables), which keeps the game for 24 hours after the last move
 - a `PARTY_CODE` environment variable, the code people need to join
 
+A weekly check-in (`crons` in `vercel.json`) keeps the free database from being deleted for inactivity. The site runs in `iad1` to sit next to the database.
+
 Then open `/tv` on the big screen, enter the code, and everyone scans the QR code.
 
 ## Change things
