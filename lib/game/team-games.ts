@@ -1,7 +1,8 @@
 import { AGENT_WORDS, FOREHEAD_PACKS } from "./content"
 import { drawFresh, moveOn, shuffle } from "./core"
 import type { State } from "./engine"
-import type { Action, AgentsView, ForeheadView, Owner, Team } from "./types"
+import type { Action, AgentsView, ForeheadView, Owner, Team, ZeroView } from "./types"
+import { newZero, zeroAct, zeroBegin, zeroPass, zeroView, type Zero } from "./zero"
 
 type Teams = [string[], string[]]
 
@@ -34,7 +35,7 @@ export type Forehead = {
   deadline: number
   scores: [number, number]
 }
-export type TeamGame = Agents | Forehead
+export type TeamGame = Agents | Forehead | Zero
 
 const SHOUT_MS = 60_000
 const GET_READY_MS = 5_000
@@ -42,7 +43,7 @@ const SHOUT_GRACE = 4_000
 const MAX_FOREHEAD_TURNS = 8
 const other = (t: Team): Team => (t === 0 ? 1 : 0)
 
-export const isTeamGame = (g: { kind: string } | null): g is TeamGame => g?.kind === "agents" || g?.kind === "forehead"
+export const isTeamGame = (g: { kind: string } | null): g is TeamGame => g?.kind === "agents" || g?.kind === "forehead" || g?.kind === "zero"
 
 /** Keeps the last teams for a rematch, with a new person leading each. */
 function makeTeams(roster: string[], previous: TeamGame | null): Teams {
@@ -56,6 +57,7 @@ function makeTeams(roster: string[], previous: TeamGame | null): Teams {
 }
 
 export function newTeamGame(kind: TeamGame["kind"], roster: string[], previous: TeamGame | null): TeamGame {
+  if (kind === "zero") return newZero(roster, makeTeams(roster, previous))
   const base = { phase: "teams" as const, roster, teams: makeTeams(roster, previous) }
   return kind === "agents"
     ? { ...base, kind, words: [], turn: 0, clue: null, left: 0, picks: new Map(), winner: null, last: null }
@@ -64,6 +66,7 @@ export function newTeamGame(kind: TeamGame["kind"], roster: string[], previous: 
 
 function begin(s: State, g: TeamGame) {
   if (g.teams.some((t) => t.length < 2)) return
+  if (g.kind === "zero") return zeroBegin(s, g)
   if (g.kind === "agents") {
     g.turn = Math.random() < 0.5 ? 0 : 1
     const owners: Owner[] = shuffle([
@@ -148,6 +151,7 @@ export const isShoutOver = (g: Forehead) => g.phase === "shout" && Date.now() > 
 // ---------- shared ----------
 
 export function teamWaiting(g: TeamGame): string[] {
+  if (g.kind === "zero") return g.phase === "play" ? g.teams[g.turn] : []
   if (g.kind === "agents") {
     if (g.phase === "clue") return g.teams[g.turn].slice(0, 1)
     if (g.phase === "pick") return guessers(g).filter((id) => !g.picks.has(id))
@@ -165,6 +169,7 @@ export function teamNext(s: State, g: TeamGame) {
 
 /** "Move on without them." */
 export function teamForce(s: State, g: TeamGame) {
+  if (g.kind === "zero") return zeroPass(s, g)
   if (g.kind === "agents") {
     if (g.phase === "clue") endTurn(s, g)
     else if (g.phase === "pick") {
@@ -188,6 +193,7 @@ export function teamAct(s: State, g: TeamGame, me: string, a: Action) {
     }
     return
   }
+  if (g.kind === "zero") return zeroAct(s, g, me, a)
   if (g.kind === "agents") {
     const myTeam = g.teams[g.turn]
     if (a.type === "clue" && g.phase === "clue" && myTeam[0] === me) {
@@ -236,7 +242,7 @@ export function teamRemove(s: State, g: TeamGame, id: string): boolean {
   if (g.phase === "teams" || g.phase === "over") return false
   if (g.teams.some((t) => t.length < 2)) return true
   if (g.kind === "agents") g.picks.delete(id)
-  else {
+  else if (g.kind === "forehead") {
     const current = g.turns[g.turn].player === id && g.phase !== "recap"
     g.turns = g.turns.filter((t, i) => t.player !== id || i <= g.turn)
     if (current) nextForehead(s, g)
@@ -244,9 +250,10 @@ export function teamRemove(s: State, g: TeamGame, id: string): boolean {
   return false
 }
 
-export function teamView(g: TeamGame, me: string | null, base: { token: string; roster: string[]; waiting: string[] }): AgentsView | ForeheadView {
+export function teamView(g: TeamGame, me: string | null, base: { token: string; roster: string[]; waiting: string[] }): AgentsView | ForeheadView | ZeroView {
   const team = me === null ? -1 : g.teams.findIndex((t) => t.includes(me))
   const myTeam = team === -1 ? null : (team as Team)
+  if (g.kind === "zero") return zeroView(g, { ...base, teams: g.teams, myTeam })
   if (g.kind === "agents") {
     const spymaster = myTeam !== null && g.teams[myTeam][0] === me
     return {

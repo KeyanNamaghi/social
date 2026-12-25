@@ -6,6 +6,7 @@ import { Avatar, Countdown, EntryBody, GAMES, nameList, playerOf } from "./bits"
 import { Dial } from "./dial"
 import { ArtistTv } from "./tv-artist"
 import { AgentsTv, ForeheadTv } from "./tv-teams"
+import { ZeroTv } from "./tv-zero"
 import { Lead, Progress, Title } from "./tv-bits"
 
 type Props<G> = { view: View; game: G; at: number }
@@ -28,6 +29,7 @@ export function Tv({ address, code, qr, hosted }: { address: string; code: strin
             {(game.kind === "imposter" || (game.kind === "artist" && game.phase === "deal")) && <ImposterTv {...{ view, game, at }} />}
             {game.kind === "artist" && game.phase !== "deal" && <ArtistTv {...{ view, game }} />}
             {game.kind === "agents" && <AgentsTv {...{ view, game }} />}
+            {game.kind === "zero" && <ZeroTv {...{ view, game, at }} />}
             {game.kind === "forehead" && <ForeheadTv {...{ view, game, at }} />}
             {game.kind === "likely" && <LikelyTv {...{ view, game, at }} />}
             {game.kind === "dial" && <DialTv {...{ view, game, at }} />}

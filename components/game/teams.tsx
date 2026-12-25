@@ -1,7 +1,7 @@
 "use client"
 
 import { Crown, Shuffle } from "lucide-react"
-import type { AgentsView, ForeheadView, View } from "@/lib/game/types"
+import type { AgentsView, ForeheadView, View, ZeroView } from "@/lib/game/types"
 import { Avatar, playerOf } from "./bits"
 import { Actions, BigButton, type PhoneProps } from "./phone"
 
@@ -11,7 +11,7 @@ export const TEAMS = [
 ] as const
 
 /** Both line-ups, side by side. The spymaster gets a crown. */
-export function TeamLists({ view, game }: { view: View; game: AgentsView | ForeheadView }) {
+export function TeamLists({ view, game }: { view: View; game: AgentsView | ForeheadView | ZeroView }) {
   return (
     <div className="grid w-full grid-cols-2 gap-[0.8em] text-left">
       {TEAMS.map((team, t) => (
@@ -32,7 +32,7 @@ export function TeamLists({ view, game }: { view: View; game: AgentsView | Foreh
   )
 }
 
-export function TeamPicker({ view, game, act }: PhoneProps<AgentsView | ForeheadView>) {
+export function TeamPicker({ view, game, act }: PhoneProps<AgentsView | ForeheadView | ZeroView>) {
   const { token, teams, myTeam } = game
   const leading = myTeam !== null && teams[myTeam][0] === view.me
   const ready = teams.every((t) => t.length >= 2)

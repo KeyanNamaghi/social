@@ -1,5 +1,6 @@
 import { ARTIST_WORDS, DIAL_SCALES, IMPOSTER_WORDS, LIKELY_PROMPTS, TELEPHONE_STARTERS } from "./content"
 import { drawFresh, moveOn, shuffle } from "./core"
+import { isZeroDue } from "./zero"
 import { isPicture, type PictureId } from "./pictures"
 import {
   isShoutOver, isTeamGame, newTeamGame, teamAct, teamForce, teamNext, teamRemove, teamView, teamWaiting, type TeamGame,
@@ -139,7 +140,7 @@ function leaders(votes: Map<string, string>): string[] {
 function startGame(s: State, kind: GameKind) {
   const roster = shuffle(s.players.map((p) => p.id))
   if (roster.length < minPlayers(kind)) return
-  if (kind === "agents" || kind === "forehead") s.game = newTeamGame(kind, roster, s.game && isTeamGame(s.game) ? s.game : null)
+  if (kind === "agents" || kind === "forehead" || kind === "zero") s.game = newTeamGame(kind, roster, s.game && isTeamGame(s.game) ? s.game : null)
   else if (kind === "imposter" || kind === "artist") {
     const lists = kind === "artist" ? ARTIST_WORDS : IMPOSTER_WORDS
     const [word] = drawFresh(s, Object.values(lists).flat(), 1)
@@ -376,6 +377,7 @@ function removePlayer(s: State, id: string) {
 export function isDue(s: State) {
   const g = s.game
   if (g?.kind === "forehead") return isShoutOver(g)
+  if (g?.kind === "zero") return isZeroDue(g)
   return g?.kind === "telephone" && g.phase === "play" && Date.now() > g.deadline + SUBMIT_GRACE
 }
 
@@ -416,7 +418,7 @@ export function act(s: State, key: string, a: Action) {
   if (!me) return
   s.v++
   if (a.type === "start") {
-    if (isFinished(s.game) && ["imposter", "likely", "telephone", "dial", "artist", "agents", "forehead"].includes(a.game)) startGame(s, a.game)
+    if (isFinished(s.game) && ["imposter", "likely", "telephone", "dial", "artist", "agents", "forehead", "zero"].includes(a.game)) startGame(s, a.game)
     return
   }
   if (a.type === "picture") {

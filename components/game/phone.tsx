@@ -15,6 +15,7 @@ import { AgentsPhone } from "./phone-agents"
 import { PictureScreen } from "./phone-picture"
 import { DialPhone } from "./phone-dial"
 import { ForeheadPhone } from "./phone-forehead"
+import { ZeroPhone } from "./phone-zero"
 import { ImposterPhone } from "./phone-imposter"
 import { LikelyPhone } from "./phone-likely"
 import { TelephonePhone } from "./phone-telephone"
@@ -52,6 +53,7 @@ export function Phone({ needsCode, givenCode }: { needsCode: boolean; givenCode:
         game.kind === "telephone" ? <TelephonePhone {...{ view, game, me, at, act }} />
         : game.kind === "likely" ? <LikelyPhone {...{ view, game, me, at, act }} />
         : game.kind === "agents" ? <AgentsPhone {...{ view, game, me, at, act }} />
+        : game.kind === "zero" ? <ZeroPhone {...{ view, game, me, at, act }} />
         : game.kind === "forehead" ? <ForeheadPhone {...{ view, game, me, at, act }} />
         : game.kind === "dial" ? <DialPhone {...{ view, game, me, at, act }} />
         : <ImposterPhone {...{ view, game, me, at, act }} />

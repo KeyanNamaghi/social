@@ -1,10 +1,10 @@
 import { Check, Skull, X } from "lucide-react"
-import type { AgentsView, ForeheadView, View } from "@/lib/game/types"
+import type { AgentsView, ForeheadView, View, ZeroView } from "@/lib/game/types"
 import { Avatar, Countdown, playerOf } from "./bits"
 import { TeamLists, TEAMS } from "./teams"
 import { Lead, Title } from "./tv-bits"
 
-function PickTeams({ view, game }: { view: View; game: AgentsView | ForeheadView }) {
+export function PickTeams({ view, game }: { view: View; game: AgentsView | ForeheadView | ZeroView }) {
   return (
     <>
       <Title>Pick your teams</Title>

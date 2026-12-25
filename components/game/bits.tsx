@@ -10,6 +10,7 @@ export const GAMES: Record<GameKind, { name: string; blurb: string }> = {
   artist: { name: "Undercover Artist", blurb: "Draw together, one line each. One of you has no idea what it is." },
   agents: { name: "Secret Agents", blurb: "Two teams, one-word clues, and an assassin to avoid. Needs 4 or more." },
   forehead: { name: "Forehead Words", blurb: "Phone on your forehead, team shouting clues. Needs 4 or more." },
+  zero: { name: "Down to Zero", blurb: "Name footballers to get from 501 to zero. Two teams, needs 4 or more." },
   likely: { name: "Most Likely To", blurb: "Ten questions, secret votes, no mercy." },
   dial: { name: "On the Dial", blurb: "One clue, one hidden spot on the scale. How close can you get?" },
   telephone: { name: "Drawing Telephone", blurb: "Write it, draw it, guess it, and watch it all go wrong." },

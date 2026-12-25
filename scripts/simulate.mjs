@@ -1,8 +1,9 @@
 // Plays every game end to end with 8 pretend phones against a running server.
-// Usage: PARTY_CODE=... node scripts/simulate.mjs http://localhost:3100[,http://localhost:3101] [timer|teams|shout-timer]
-// With no mode it plays the original four games; "teams" plays Undercover Artist, Secret Agents and Forehead Words.
+// Usage: PARTY_CODE=... node scripts/simulate.mjs http://localhost:3100[,http://localhost:3101] [timer|teams|shout-timer|zero|zero-timer]
+// With no mode it plays the original four games; "teams" plays Undercover Artist, Secret Agents and Forehead Words, and "zero" plays Down to Zero.
 // Give several addresses to check that copies of the app sharing one database stay in step.
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
 
 const bases = (process.argv[2] ?? "http://localhost:3100").split(",")
 let turn = 0
@@ -298,6 +299,101 @@ if (process.argv[3] === "teams") {
   assert.equal(await start("agents"), null)
   assert.equal((await start("artist")).kind, "artist")
   console.log("forehead: 8 turns, words kept off the TV, scores right")
+  console.log("all good")
+  process.exit(0)
+}
+
+if (process.argv[3] === "zero-timer") {
+  let g = await start("zero")
+  await act(host.key, { type: "next", token: g.token })
+  await act(host.key, { type: "category", token: (await tv()).game.token, id: "wales" })
+  g = (await tv()).game
+  const began = Date.now()
+  while ((await tv()).game.turn === g.turn) {
+    assert.ok(Date.now() - began < 90_000, "the turn never ended")
+    await sleep(1000)
+  }
+  const { history, scores } = (await tv()).game
+  assert.equal(history[0].result, "timeout")
+  assert.deepEqual(scores, [501, 501])
+  console.log(`zero-timer: turn passed over after ${Math.round((Date.now() - began) / 1000)}s`)
+  process.exit(0)
+}
+
+if (process.argv[3] === "zero") {
+  const { categories } = JSON.parse(readFileSync(new URL("../lib/game/football.json", import.meta.url), "utf8"))
+  const names = new Set(await (await fetch(`${where()}/football-names.json`)).json())
+  for (const c of categories) for (const n of Object.keys(c.answers)) assert.ok(names.has(n), `${n} can't be typed in`)
+  for (const id of ["wales", "arsenal", "england", "cardiff-city", "random"]) {
+    let g = await start("zero")
+    assert.equal(g.phase, "teams")
+    await all((p) => act(p.key, { type: "next", token: g.token }))
+    g = (await tv()).game
+    assert.equal(g.phase, "category")
+    assert.equal(g.menu.length, categories.length)
+    await act(host.key, { type: "category", token: g.token, id: "constructor" })
+    assert.equal((await tv()).game.phase, "category", "only real categories")
+    await Promise.all([1, 2].map((i) => act(phones[i].key, { type: "category", token: g.token, id }))) // both at once
+    g = (await tv()).game
+    assert.equal(g.phase, "play")
+    const { answers } = categories.find((c) => c.title === g.title)
+    const list = Object.entries(answers)
+    const expected = [501, 501]
+    const used = new Set()
+    const take = (test) => { const hit = list.find(([n, v]) => !used.has(n) && test(v)); if (hit) used.add(hit[0]); return hit }
+    const say = async (name, who = byId(g.teams[g.turn][1])) => { await act(who.key, { type: "answer", token: g.token, name }); return (await tv()).game }
+    // The other team can't answer for you
+    assert.equal((await say(list[0][0], byId(g.teams[g.turn === 0 ? 1 : 0][0]))).history.length, 0)
+    // Names that aren't answers
+    for (const wrong of ["Nobody Atall", "constructor"]) {
+      const t = g.turn
+      g = await say(wrong)
+      assert.equal(g.history.at(-1).result, "none")
+      assert.equal(g.turn, t === 0 ? 1 : 0, "a wrong answer costs your turn")
+    }
+    const huge = take((v) => v > 180)
+    if (huge) { g = await say(huge[0]); assert.equal(g.history.at(-1).result, "toobig"); assert.equal(g.history.at(-1).value, huge[1]) }
+    let busted = false
+    for (let i = 0; g.phase === "play"; i++) {
+      assert.ok(i < 400, "game never ended")
+      assert.deepEqual(g.missed, [], "answers aren't sent during play")
+      const t = g.turn
+      const left = expected[t]
+      if (i === 2) { // skipped
+        await act(host.key, { type: "force", token: g.token })
+        g = (await tv()).game
+        assert.equal(g.history.at(-1).result, "timeout")
+        continue
+      }
+      if (!busted && left < 100) {
+        const over = take((v) => v <= 180 && v > left + 10)
+        if (over) { g = await say(over[0]); assert.equal(g.history.at(-1).result, "bust"); busted = true; assert.deepEqual(g.scores, expected); continue }
+      }
+      const [name, value] = take((v) => v <= 180 && v >= left && v <= left + 10) ?? take((v) => v <= Math.min(180, left - 1) && v >= 20) ?? take((v) => v <= left + 10)
+      const before = g
+      // Two team-mates lock in the same answer together
+      await Promise.all([0, 1].map((n) => act(byId(before.teams[t][n]).key, { type: "answer", token: before.token, name })))
+      g = (await tv()).game
+      expected[t] -= value
+      assert.equal(g.history.length, before.history.length + 1, "counted once")
+      assert.deepEqual(g.scores, expected)
+      if (g.phase === "play") {
+        const again = await say(name)
+        assert.equal(again.history.length, g.history.length, "nobody can be used twice")
+        assert.equal(again.turn, g.turn, "and trying doesn't cost your turn")
+      }
+    }
+    assert.equal(g.phase, "over")
+    assert.ok(g.scores[g.winner] <= 0 && g.scores[g.winner] >= -10)
+    assert.ok(g.missed.length > 0 && g.missed.every((m) => answers[m.name] === m.value && !used.has(m.name)))
+    console.log(`zero: ${g.title}, ${g.history.length} turns, finished on ${g.scores[g.winner]}`)
+  }
+  // Everyone wanders off
+  let g = await start("zero")
+  await act(host.key, { type: "next", token: g.token })
+  await act(host.key, { type: "category", token: (await tv()).game.token, id: "wales" })
+  for (let i = 0; i < 6; i++) await act(host.key, { type: "force", token: (await tv()).game.token })
+  assert.equal((await tv()).game, null, "it stops once nobody is answering")
   console.log("all good")
   process.exit(0)
 }

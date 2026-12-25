@@ -3,7 +3,7 @@ export type Entry = { by: string } & ({ type: "text"; text: string } | { type: "
 
 import type { PictureId } from "./pictures"
 
-export type GameKind = "imposter" | "likely" | "telephone" | "dial" | "artist" | "agents" | "forehead"
+export type GameKind = "imposter" | "likely" | "telephone" | "dial" | "artist" | "agents" | "forehead" | "zero"
 
 export type PlayerView = { id: string; name: string; color: number; pic: PictureId | null; online: boolean; score: number }
 
@@ -108,7 +108,30 @@ export type ForeheadView = TeamBase & {
   scores: [number, number]
 }
 
-export type GameView = ImposterView | LikelyView | TelephoneView | DialView | AgentsView | ForeheadView
+export type ZeroTurn = {
+  team: Team
+  by: string | null
+  name: string | null
+  value: number
+  /** "none" isn't an answer, "toobig" is over 180, and "bust" goes too far past zero. */
+  result: "scored" | "none" | "toobig" | "bust" | "timeout"
+  left: number
+}
+export type ZeroView = TeamBase & {
+  kind: "zero"
+  phase: "teams" | "category" | "play" | "over"
+  menu: { id: string; kind: "club" | "country"; label: string }[]
+  title: string
+  turn: Team
+  scores: [number, number]
+  history: ZeroTurn[]
+  msLeft: number
+  winner: Team | null
+  missed: { name: string; value: number }[]
+  credit: string
+}
+
+export type GameView = ImposterView | LikelyView | TelephoneView | DialView | AgentsView | ForeheadView | ZeroView
 
 export type View = { v: number; tag: string; me: string | null; players: PlayerView[]; game: GameView | null }
 
@@ -129,9 +152,11 @@ export type Action =
   | { type: "clue"; token: string; word: string; count: number }
   | { type: "pick"; token: string; index: number }
   | { type: "pass"; token: string }
+  | { type: "category"; token: string; id: string }
+  | { type: "answer"; token: string; name: string }
   | { type: "pack"; token: string; pack: string }
   | { type: "marks"; token: string; marks: boolean[]; done?: boolean }
 
 export const MIN_PLAYERS = 3
 /** Team games need two on each side. */
-export const minPlayers = (kind: GameKind) => (kind === "agents" || kind === "forehead" ? 4 : MIN_PLAYERS)
+export const minPlayers = (kind: GameKind) => (kind === "agents" || kind === "forehead" || kind === "zero" ? 4 : MIN_PLAYERS)
