@@ -29,7 +29,7 @@ export function ZeroPhone(props: PhoneProps<ZeroView>) {
     <>
       <div className="grid grid-cols-2 gap-2">
         {TEAMS.map((t, i) => (
-          <p key={t.name} className={`rounded-xl px-4 py-2 ${t.bg} ${game.turn === i ? "" : "opacity-50"}`}>
+          <p key={t.name} className={`felt rounded-xl px-4 py-2.5 ${t.bg} ${game.turn === i ? "" : "opacity-50"}`}>
             {t.name}{game.myTeam === i && " (you)"}<span className="font-heading block text-3xl leading-tight font-bold tabular-nums">{game.scores[i]}</span>
           </p>
         ))}
@@ -42,7 +42,7 @@ export function ZeroPhone(props: PhoneProps<ZeroView>) {
         <Countdown endsAt={at + game.msLeft} className="text-2xl" />
       </div>
       {last && (
-        <p className="rounded-xl bg-card px-4 py-3" role="status"><span className="font-medium">{turnName(last)}</span><span className="block text-muted-foreground">{outcome(last)}</span></p>
+        <p className="felt rounded-xl bg-card px-4 py-3" role="status"><span className="font-medium">{turnName(last)}</span><span className="block text-muted-foreground">{outcome(last)}</span></p>
       )}
       {mine ? <Answer key={game.token} {...props} /> : (
         <>
@@ -69,7 +69,7 @@ function PickCategory({ game, act }: PhoneProps<ZeroView>) {
           <div className="grid grid-cols-2 gap-2">
             {game.menu.filter((c) => c.kind === kind).map((c) => (
               <button key={c.id} type="button" onClick={() => pick(c.id)}
-                className="min-h-12 rounded-xl bg-card px-3 py-2 text-left leading-tight font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring active:bg-secondary">{c.label}</button>
+                className="felt min-h-13 rounded-xl bg-card px-4 py-2 text-left leading-tight font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring active:bg-secondary">{c.label}</button>
             ))}
           </div>
         </section>

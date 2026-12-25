@@ -6,9 +6,9 @@ import type { Scale } from "@/lib/game/types"
 
 /** Matches the scoring in the engine: how far from the target still earns points. */
 const BANDS = [
-  { reach: 25, className: "bg-[#5d7f63]" },
-  { reach: 17, className: "bg-[#a9a457]" },
-  { reach: 10, className: "bg-[#e8b04a]" },
+  { reach: 25, className: "bg-[#4d8a63]" },
+  { reach: 17, className: "bg-[#a08a34]" },
+  { reach: 10, className: "bg-[#e0a83a]" },
   { reach: 4, className: "bg-primary" },
 ]
 

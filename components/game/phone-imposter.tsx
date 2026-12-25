@@ -122,7 +122,7 @@ function Peek({ game }: { game: ImposterView }) {
   const role = game.role!
   return (
     <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
-      className="flex min-h-14 w-full items-center justify-center gap-2.5 rounded-xl bg-card px-4 text-lg font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring">
+      className="flex min-h-14 w-full items-center justify-center gap-2.5 felt rounded-xl bg-card px-4 text-lg font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring">
       {open ? <><EyeOff className="size-5" />{role.imposter ? `You're undercover. Category: ${game.category}` : role.word}</> : <><Eye className="size-5 text-accent" />Remind me of my secret</>}
     </button>
   )
@@ -133,7 +133,7 @@ function SecretCard({ game }: { game: ImposterView }) {
   const role = game.role!
   return (
     <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
-      className="flex min-h-64 w-full flex-col items-center justify-center gap-3 rounded-2xl bg-card p-6 text-center outline-none focus-visible:ring-3 focus-visible:ring-ring">
+      className="flex min-h-64 w-full flex-col items-center justify-center gap-3 felt rounded-2xl bg-card p-6 text-center outline-none focus-visible:ring-3 focus-visible:ring-ring">
       {open ? (
         <>
           <span className="text-muted-foreground">{game.category}</span>

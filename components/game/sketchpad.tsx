@@ -95,7 +95,7 @@ export function Sketchpad({ strokes, onChange }: { strokes: Stroke[]; onChange: 
   const [width, setWidth] = useState(WIDTHS[0].w)
   return (
     <div className="flex flex-col items-center gap-3">
-      <DrawArea strokes={strokes} ink={ink} width={width} onLine={(line) => onChange([...strokes, line])} className="max-w-[min(100%,calc(100dvh-25rem))]" />
+      <DrawArea strokes={strokes} ink={ink} width={width} onLine={(line) => onChange([...strokes, line])} className="max-w-[min(100%,calc(100dvh-26.5rem))]" />
       <div className="flex w-full max-w-sm justify-between" role="group" aria-label="Colour">
         {INKS.map((color, i) => (
           <button

@@ -34,7 +34,7 @@ export function PictureScreen({ view, act, onDone }: { view: View; act: PhonePro
           </div>
         </section>
       ))}
-      <div className="sticky bottom-0 -mx-4 mt-auto bg-background px-4 pt-3 pb-2">
+      <div className="sticky bottom-0 -mx-4 knit mt-auto px-4 pt-3 pb-2">
         <BigButton onClick={onDone}>{me.pic ? "That's me" : "Just use my initial"}</BigButton>
       </div>
     </>

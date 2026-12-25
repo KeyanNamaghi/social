@@ -25,7 +25,7 @@ export function Avatar({ player, className }: { player: PlayerView; className?: 
   return (
     <span
       aria-hidden
-      className={cn("font-heading inline-grid size-9 shrink-0 place-items-center overflow-hidden rounded-full text-[1em] leading-none font-bold text-[#0c2b20]", className)}
+      className={cn("font-heading inline-grid size-9 shrink-0 place-items-center overflow-hidden rounded-full border-2 border-[#f6efdc] text-[1em] leading-none font-bold text-[#0c2b20]", className)}
       style={{ background: COLORS[player.color % COLORS.length] }}
     >
       {player.pic ? <Picture id={player.pic} /> : player.name.slice(0, 1).toUpperCase()}

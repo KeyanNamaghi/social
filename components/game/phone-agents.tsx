@@ -28,7 +28,7 @@ export function AgentsPhone(props: PhoneProps<AgentsView>) {
   const spymaster = playerOf(view, game.teams[game.turn][0]).name
   return (
     <>
-      <div className={`rounded-xl px-4 py-3 ${TEAMS[game.turn].bg}`}>
+      <div className={`felt rounded-xl px-4 py-3 ${TEAMS[game.turn].bg}`}>
         <p>{myTurn ? "Your team's turn" : `${TEAMS[game.turn].name}'s turn`}</p>
         <p className="font-heading text-2xl font-bold break-words">
           {game.clue ? `${game.clue.word}, ${game.clue.count}` : myTurn && game.spymaster ? "Give your clue" : `${spymaster} is thinking`}
@@ -116,14 +116,14 @@ function Guess({ view, game, me, act }: PhoneProps<AgentsView>) {
           const backers = Object.entries(game.picks).filter(([, pick]) => pick === i).map(([id]) => playerOf(view, id).name)
           return (
             <button key={w.word} type="button" aria-pressed={selected === i} onClick={() => setSelected(i)}
-              className="flex min-h-13 min-w-0 flex-col items-center justify-center rounded-lg border-2 border-transparent bg-card px-1 text-[0.95rem] font-medium outline-none focus-visible:border-ring aria-pressed:border-accent aria-pressed:bg-secondary">
+              className="flex min-h-13 min-w-0 flex-col items-center justify-center rounded-lg border-2 border-transparent bg-card px-1 text-[0.95rem] font-medium outline-none focus-visible:border-ring aria-pressed:bg-accent aria-pressed:text-accent-foreground">
               {w.word}
-              {backers.length > 0 && <span className="max-w-full truncate text-xs text-accent">{backers.join(", ")}</span>}
+              {backers.length > 0 && <span className="max-w-full truncate text-xs font-semibold">{backers.join(", ")}</span>}
             </button>
           )
         })}
       </div>
-      <div className="sticky bottom-0 -mx-4 mt-auto flex flex-col gap-2 bg-background px-4 pt-3 pb-2">
+      <div className="sticky bottom-0 -mx-4 mt-auto flex knit flex-col gap-2 px-4 pt-3 pb-2">
         <BigButton disabled={selected === null || selected === voted} onClick={() => selected !== null && act({ type: "pick", token, index: selected })}>
           {selected === null ? "Choose a word" : selected === voted ? "Waiting for your team" : `Choose ${game.words[selected].word}`}
         </BigButton>

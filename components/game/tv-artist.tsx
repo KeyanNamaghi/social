@@ -16,7 +16,7 @@ export function ArtistTv({ view, game }: { view: View; game: ImposterView }) {
       ]
   return (
     <div className="grid min-h-0 w-full flex-1 grid-cols-[auto_1fr] items-center gap-[3em] px-[1em] text-left">
-      <Drawing strokes={strokes} empty="" className="h-[min(76vh,46vw)]" />
+      <Drawing strokes={strokes} empty="" className="h-[min(64vh,46vw)]" />
       <div>
         <h1 className="font-heading text-[3.4em] leading-[1.02] font-bold text-balance">{title}</h1>
         <p className="mt-[0.6em] text-[1.4em] text-pretty text-muted-foreground">{lead}</p>
@@ -36,7 +36,7 @@ export function ArtistTv({ view, game }: { view: View; game: ImposterView }) {
           })}
         </ul>
         {game.phase === "guess" && (
-          <ul className="mt-[1.4em] grid grid-cols-2 gap-[0.6em] text-[1.2em]">{game.options!.map((w) => <li key={w} className="rounded-xl bg-card px-[1em] py-[0.4em]">{w}</li>)}</ul>
+          <ul className="mt-[1.4em] grid grid-cols-2 gap-[0.6em] text-[1.2em]">{game.options!.map((w) => <li key={w} className="felt rounded-xl bg-card px-[1em] py-[0.55em]">{w}</li>)}</ul>
         )}
       </div>
     </div>

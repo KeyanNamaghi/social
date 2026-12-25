@@ -1,15 +1,15 @@
 import type { Metadata, Viewport } from "next"
-import { Geist, Grandstander } from "next/font/google"
+import { Jersey_15, Rubik } from "next/font/google"
 import "./globals.css"
 
-const sans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] })
-const display = Grandstander({ variable: "--font-display", subsets: ["latin"] })
+const sans = Rubik({ variable: "--font-body", subsets: ["latin"] })
+const display = Jersey_15({ variable: "--font-display", weight: "400", subsets: ["latin"] })
 
 export const metadata: Metadata = {
   title: "Family Games Night",
   description: "Party games for everyone in the room",
 }
-export const viewport: Viewport = { themeColor: "#0c2b20", viewportFit: "cover" }
+export const viewport: Viewport = { themeColor: "#0d2a1b", viewportFit: "cover" }
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (

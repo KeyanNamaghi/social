@@ -16,8 +16,9 @@ export function Tv({ address, code, qr, hosted }: { address: string; code: strin
   const game = view?.game
   return (
     // Sized from the screen so it reads from the sofa on a laptop or a big TV.
-    <main className="flex h-dvh flex-col overflow-hidden p-[1.6em] text-[clamp(14px,min(1.5vw,2.6vh),44px)]">
+    <main className="relative flex h-dvh flex-col overflow-hidden text-[clamp(14px,min(1.5vw,2.4vh),44px)]">
       {lost && <p role="status" className="absolute inset-x-0 top-0 bg-accent p-1 text-center text-accent-foreground">Connection lost. Trying again…</p>}
+      <div className="flex min-h-0 flex-1 flex-col px-[1.6em] pt-[1.4em] pb-[0.8em]">
       {view && !game && <Welcome {...{ view, address, code, qr, hosted }} />}
       {view && game && (
         <>
@@ -37,6 +38,8 @@ export function Tv({ address, code, qr, hosted }: { address: string; code: strin
           </div>
         </>
       )}
+      </div>
+      <div aria-hidden className="band-reindeer h-[6.4em] shrink-0" />
     </main>
   )
 }
@@ -56,8 +59,10 @@ function Welcome({ view, address, code, qr, hosted }: { view: View; address: str
         </ul>
       </div>
       <div className="text-center">
-        {/* eslint-disable-next-line @next/next/no-img-element -- an inline SVG, nothing to optimise */}
-        <img src={qr} alt={`QR code for ${address}`} className="w-[21em] rounded-2xl" />
+        <div className="felt mx-auto w-fit rounded-xl bg-white p-[0.3em] text-background">
+          {/* eslint-disable-next-line @next/next/no-img-element -- an inline SVG, nothing to optimise */}
+          <img src={qr} alt={`QR code for ${address}`} className="w-[20em]" />
+        </div>
         <p className="mt-[0.7em] text-[1.3em] font-medium">{address}</p>
         {code && <p className="text-[1.3em]">Code <strong className="tracking-wider">{code}</strong></p>}
         {!hosted && <p className="text-muted-foreground">Use the home wifi</p>}
@@ -89,7 +94,7 @@ function ImposterTv({ view, game }: Props<ImposterView>) {
       <>
         <Title>Got you, {imposter}!</Title>
         <Lead>Can they steal a point by picking the right word?</Lead>
-        <ul className="grid grid-cols-3 gap-[0.8em] text-[1.5em]">{game.options!.map((w) => <li key={w} className="rounded-xl bg-card px-[1.2em] py-[0.6em]">{w}</li>)}</ul>
+        <ul className="grid grid-cols-3 gap-[0.8em] text-[1.5em]">{game.options!.map((w) => <li key={w} className="felt rounded-xl bg-card px-[1.2em] py-[0.6em]">{w}</li>)}</ul>
       </>
     )
   }
@@ -185,22 +190,23 @@ function DialTv({ view, game }: Props<DialView>) {
       rows[row] = g.value
       return { ...g, row }
     })
-    const size = Math.min(2.2, 7 / rows.length) // shrink a tall stack to fit the screen
+    const tall = rows.length > 3 // a tall stack takes the line above the clue, and shrinks to fit
+    const size = Math.min(2, (tall ? 6.6 : 4.4) / rows.length)
     return (
-      <>
-        <Lead>{giver}&apos;s clue was</Lead>
+      <div className="flex w-full flex-col items-center gap-[0.8em]">
+        {!tall && <Lead>{giver}&apos;s clue was</Lead>}
         <h1 className={`font-heading leading-none font-bold ${game.clue!.length > 24 ? "text-[2.2em]" : "text-[3em]"}`}>{game.clue}</h1>
-        <Dial scale={game.scale!} target={game.target} className="max-w-[46em] text-[1.3em]">
+        <Dial scale={game.scale!} target={game.target} className="max-w-[46em] text-[1.2em]">
           <div className="relative mb-[0.4em]" style={{ height: `${Math.max(1, rows.length) * size}em` }}>
             {pins.map((g) => (
               <span key={g.id} className="arrive absolute" style={{ left: `${g.value}%`, bottom: `${g.row * size}em`, width: `${size}em`, height: `${size}em`, marginLeft: `${-size / 2}em` }}>
-                <Avatar player={playerOf(view, g.id)} className={`size-full ${size < 1.6 ? "text-[0.7em]" : ""}`} />
+                <Avatar player={playerOf(view, g.id)} className={`size-full ${size < 1.4 ? "border-0 text-[0.7em]" : ""}`} />
               </span>
             ))}
           </div>
         </Dial>
         <Scores view={view} game={game} />
-      </>
+      </div>
     )
   }
   const top = game.scores.filter((s) => s.score === game.scores[0].score).map((s) => s.id)

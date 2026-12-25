@@ -40,7 +40,7 @@ export function LikelyPhone({ view, game, me, act }: PhoneProps<LikelyView>) {
     <>
       <div className="my-auto">
         <h1 className="font-heading text-3xl font-bold text-balance">{titles.length ? "The family has decided you'd…" : "You got away with it. No awards!"}</h1>
-        <ul className="mt-4 flex flex-col gap-2 text-lg">{titles.map((t) => <li key={t} className="rounded-xl bg-card px-4 py-3">{t}</li>)}</ul>
+        <ul className="mt-4 flex flex-col gap-2 text-lg">{titles.map((t) => <li key={t} className="felt rounded-xl bg-card px-5 py-3.5">{t}</li>)}</ul>
       </div>
       <PlayAgain kind="likely" act={act} />
     </>

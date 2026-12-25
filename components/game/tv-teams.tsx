@@ -29,7 +29,7 @@ export function AgentsTv({ view, game }: { view: View; game: AgentsView }) {
     <div className="flex min-h-0 w-full flex-1 flex-col gap-[1em] pt-[0.8em]">
       <div className="grid grid-cols-[8em_1fr_8em] items-center gap-[1em]">
         {[0, 1].map((t) => (
-          <p key={t} className={`rounded-xl py-[0.3em] leading-tight ${TEAMS[t].bg} ${t === 1 ? "order-3" : ""} ${!over && game.turn !== t ? "opacity-50" : ""}`}>
+          <p key={t} className={`felt rounded-xl py-[0.5em] leading-tight ${TEAMS[t].bg} ${t === 1 ? "order-3" : ""} ${!over && game.turn !== t ? "opacity-50" : ""}`}>
             <span className="font-heading block text-[2.4em] leading-none font-bold">{game.remaining[t]}</span>{TEAMS[t].name} to find
           </p>
         ))}
@@ -69,7 +69,7 @@ export function ForeheadTv({ view, game, at }: { view: View; game: ForeheadView;
   const scores = (
     <div className="flex gap-[1em]">
       {TEAMS.map((t, i) => (
-        <p key={t.name} className={`w-[8em] rounded-xl py-[0.4em] ${t.bg}`}><span className="font-heading block text-[2.6em] leading-none font-bold">{game.scores[i]}</span>{t.name}</p>
+        <p key={t.name} className={`felt w-[8em] rounded-xl py-[0.5em] ${t.bg}`}><span className="font-heading block text-[2.6em] leading-none font-bold">{game.scores[i]}</span>{t.name}</p>
       ))}
     </div>
   )

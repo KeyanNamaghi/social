@@ -7,9 +7,9 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans), system-ui, sans-serif;
+  --font-sans: var(--font-body), system-ui, sans-serif;
   --font-mono: ui-monospace, monospace;
-  --font-heading: var(--font-display), var(--font-geist-sans), sans-serif;
+  --font-heading: var(--font-display), var(--font-body), sans-serif;
   --color-ring: var(--ring);
   --color-input: var(--input);
   --color-border: var(--border);
@@ -37,26 +37,50 @@
 
 :root {
   color-scheme: dark;
-  --radius: 0.875rem;
-  /* Pine, cream and berry. One look all evening, whatever the phone's theme. */
-  --background: oklch(0.26 0.045 165);
-  --foreground: oklch(0.96 0.02 95);
-  --card: oklch(0.32 0.05 165);
+  --radius: 0.3rem;
+  /* A Christmas jumper: berry wool, cream and mustard yarn, pine green patches. */
+  --background: oklch(0.39 0.142 22);
+  --foreground: oklch(0.97 0.02 90);
+  --card: oklch(0.29 0.1 22);
   --card-foreground: var(--foreground);
-  --popover: oklch(0.32 0.05 165);
+  --popover: oklch(0.29 0.1 22);
   --popover-foreground: var(--foreground);
-  --primary: oklch(0.56 0.19 25);
-  --primary-foreground: oklch(0.99 0.01 95);
-  --secondary: oklch(0.38 0.055 165);
+  --primary: oklch(0.94 0.035 90);
+  --primary-foreground: oklch(0.32 0.12 22);
+  --secondary: oklch(0.34 0.075 160);
   --secondary-foreground: var(--foreground);
-  --muted: oklch(0.32 0.05 165);
-  --muted-foreground: oklch(0.8 0.035 150);
-  --accent: oklch(0.85 0.13 88);
-  --accent-foreground: oklch(0.26 0.045 165);
-  --destructive: oklch(0.78 0.13 25);
-  --border: oklch(0.96 0.02 95 / 14%);
-  --input: oklch(0.96 0.02 95 / 28%);
-  --ring: oklch(0.85 0.13 88);
+  --muted: oklch(0.34 0.12 22);
+  --muted-foreground: oklch(0.88 0.045 60);
+  --accent: oklch(0.83 0.14 85);
+  --accent-foreground: oklch(0.27 0.09 22);
+  --destructive: oklch(0.88 0.09 60);
+  --border: oklch(0.97 0.02 90 / 20%);
+  --input: oklch(0.97 0.02 90 / 55%);
+  --ring: oklch(0.97 0.02 90);
+}
+
+/* Plain knitting. Also goes behind anything that sticks to the screen, so it matches the page. */
+@utility knit {
+  background: url("/knit-plain.svg") oklch(0.345 0.13 22);
+}
+/* A felt patch, sewn on with running stitch. */
+@utility felt {
+  position: relative;
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 4px;
+    border: 2px dashed color-mix(in oklch, currentColor 45%, transparent);
+    border-radius: 3px;
+    pointer-events: none;
+  }
+}
+/* The knitted bands. Sized by their height. */
+@utility band-reindeer {
+  background: url("/knit-reindeer.svg") repeat-x bottom / auto 100%;
+}
+@utility band-zigzag {
+  background: url("/knit-zigzag.svg") repeat-x bottom / auto 100%;
 }
 
 @layer base {
@@ -64,12 +88,17 @@
     @apply border-border outline-ring/50;
   }
   body {
-    @apply bg-background text-foreground;
+    @apply knit text-foreground;
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
   }
   html {
     @apply font-sans;
+  }
+  /* The lettering is narrow with small lowercase, so scale it up to match. */
+  .font-heading {
+    font-size-adjust: 0.5;
+    font-synthesis: none;
   }
 }
 

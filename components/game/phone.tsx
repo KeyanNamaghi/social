@@ -42,7 +42,7 @@ export function Phone({ needsCode, givenCode }: { needsCode: boolean; givenCode:
     return <Screen><PictureScreen view={view} act={(a) => { setChoosing(true); return act(a) }} onDone={() => setChoosing(false)} /></Screen>
   }
   return (
-    <Screen>
+    <Screen playing={!!game?.roster.includes(me)}>
       {lost && <p role="status" className="rounded-lg bg-accent px-3 py-2 text-center text-sm font-medium text-accent-foreground">Connection lost. Trying again…</p>}
       <Header view={view} act={act} onPicture={() => setChoosing(true)} />
       {!game && <Lobby view={view} act={act} />}
@@ -62,11 +62,17 @@ export function Phone({ needsCode, givenCode }: { needsCode: boolean; givenCode:
   )
 }
 
-function Screen({ children }: { children: ReactNode }) {
+/** `playing` swaps the reindeer for a slim band, leaving more room for the game. */
+function Screen({ playing = false, children }: { playing?: boolean; children: ReactNode }) {
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col gap-5 px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]">
-      {children}
-    </main>
+    <div className="flex min-h-dvh flex-col">
+      <div aria-hidden className="shrink-0 bg-[#0d2a1b] pt-[env(safe-area-inset-top)]">
+        <div className={playing ? "band-zigzag h-6" : "band-reindeer h-19"} />
+      </div>
+      <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-5 px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+        {children}
+      </main>
+    </div>
   )
 }
 
@@ -80,7 +86,8 @@ export function Message({ title, children }: { title: string; children?: ReactNo
 }
 
 export function BigButton({ className = "", ...props }: React.ComponentProps<typeof Button>) {
-  return <Button className={`h-14 w-full rounded-xl text-lg font-semibold ${className}`} {...props} />
+  const patch = !props.variant || props.variant === "default" || props.variant === "secondary"
+  return <Button className={`h-14 w-full rounded-xl text-lg font-semibold ${patch ? "felt" : ""} ${className}`} {...props} />
 }
 
 /** Sits at the bottom of the screen, within thumb reach. */
@@ -131,7 +138,7 @@ export function PlayerPicker({ view, ids, selected, onPick }: { view: View; ids:
       {view.players.filter((p) => ids.includes(p.id)).map((p) => (
         <button
           key={p.id} type="button" aria-pressed={selected === p.id} onClick={() => onPick(p.id)}
-          className="flex min-h-15 min-w-0 items-center gap-2.5 rounded-xl border-2 border-transparent bg-card px-3 text-left text-lg font-medium outline-none focus-visible:border-ring aria-pressed:border-accent aria-pressed:bg-secondary"
+          className="flex min-h-15 min-w-0 items-center gap-2.5 rounded-xl felt border-2 border-transparent bg-card px-3 text-left text-lg font-medium outline-none focus-visible:border-ring aria-pressed:bg-accent aria-pressed:text-accent-foreground"
         >
           <Avatar player={p} />
           <span className="min-w-0 truncate">{p.name}{p.id === view.me && " (you)"}</span>
@@ -212,6 +219,9 @@ function Join({ join, needsCode, givenCode }: { join: (name: string, code: strin
   )
 }
 
+/** Felt patches in the jumper's three yarns, taking turns down the list. */
+const PATCHES = ["bg-primary text-primary-foreground", "bg-secondary text-secondary-foreground", "bg-accent text-accent-foreground"]
+
 function Lobby({ view, act }: { view: View; act: PhoneProps["act"] }) {
   const [removing, setRemoving] = useState<string | null>(null)
   const enough = view.players.length >= MIN_PLAYERS
@@ -224,9 +234,9 @@ function Lobby({ view, act }: { view: View; act: PhoneProps["act"] }) {
         </p>
       </section>
       <section className="flex flex-col gap-3">
-        {(Object.keys(GAMES) as GameKind[]).map((kind) => (
+        {(Object.keys(GAMES) as GameKind[]).map((kind, i) => (
           <button key={kind} type="button" disabled={view.players.length < minPlayers(kind)} onClick={() => act({ type: "start", game: kind })}
-            className="rounded-2xl bg-primary p-4 text-left text-primary-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring active:translate-y-px disabled:bg-card disabled:text-muted-foreground">
+            className={`felt rounded-xl px-5 py-4 text-left shadow-[0_3px_0_rgb(0_0_0/0.25)] outline-none focus-visible:ring-3 focus-visible:ring-ring active:translate-y-px disabled:bg-card disabled:text-muted-foreground ${PATCHES[i % PATCHES.length]}`}>
             <span className="font-heading block text-2xl font-bold">{GAMES[kind].name}</span>
             <span className="mt-0.5 block">{GAMES[kind].blurb}</span>
           </button>
