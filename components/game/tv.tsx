@@ -1,8 +1,9 @@
 "use client"
 
 import { useParty } from "@/hooks/use-party"
-import type { ImposterView, LikelyView, TelephoneView, View } from "@/lib/game/types"
+import type { DialView, ImposterView, LikelyView, TelephoneView, View } from "@/lib/game/types"
 import { Avatar, Countdown, EntryBody, GAMES, nameList, playerOf } from "./bits"
+import { Dial } from "./dial"
 
 type Props<G> = { view: View; game: G; at: number }
 
@@ -23,6 +24,7 @@ export function Tv({ address, code, qr, hosted }: { address: string; code: strin
           <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-[1.4em] text-center">
             {game.kind === "imposter" && <ImposterTv {...{ view, game, at }} />}
             {game.kind === "likely" && <LikelyTv {...{ view, game, at }} />}
+            {game.kind === "dial" && <DialTv {...{ view, game, at }} />}
             {game.kind === "telephone" && <TelephoneTv {...{ view, game, at }} />}
           </div>
         </>
@@ -172,6 +174,71 @@ function LikelyTv({ view, game }: Props<LikelyView>) {
         ))}
       </ul>
     </>
+  )
+}
+
+function DialTv({ view, game }: Props<DialView>) {
+  const giver = playerOf(view, game.giver).name
+  if (game.phase === "clue") {
+    return <><Lead>Round {game.round} of {game.total}</Lead><Title>{giver} is thinking of a clue</Title><Lead>They can see a hidden spot on a scale. Everyone else has to find it.</Lead></>
+  }
+  if (game.phase === "slide") {
+    return (
+      <>
+        <Lead>{giver}&apos;s clue is</Lead>
+        <Title>{game.clue}</Title>
+        <Dial scale={game.scale!} className="max-w-[46em] text-[1.3em]" />
+        <Progress view={view} game={{ roster: game.roster.filter((id) => id !== game.giver), waiting: game.waiting }} />
+      </>
+    )
+  }
+  if (game.phase === "result") {
+    // Guesses that land close together stack upwards so every face can be seen.
+    const rows: number[] = []
+    const pins = [...game.guesses!].sort((a, b) => a.value - b.value).map((g) => {
+      let row = rows.findIndex((last) => g.value - last >= 6)
+      if (row === -1) row = rows.length
+      rows[row] = g.value
+      return { ...g, row }
+    })
+    const size = Math.min(2.2, 7 / rows.length) // shrink a tall stack to fit the screen
+    return (
+      <>
+        <Lead>{giver}&apos;s clue was</Lead>
+        <h1 className={`font-heading leading-none font-bold ${game.clue!.length > 24 ? "text-[2.2em]" : "text-[3em]"}`}>{game.clue}</h1>
+        <Dial scale={game.scale!} target={game.target} className="max-w-[46em] text-[1.3em]">
+          <div className="relative mb-[0.4em]" style={{ height: `${Math.max(1, rows.length) * size}em` }}>
+            {pins.map((g) => (
+              <span key={g.id} className="arrive absolute" style={{ left: `${g.value}%`, bottom: `${g.row * size}em`, width: `${size}em`, height: `${size}em`, marginLeft: `${-size / 2}em` }}>
+                <Avatar player={playerOf(view, g.id)} className={`size-full ${size < 1.6 ? "text-[0.7em]" : ""}`} />
+              </span>
+            ))}
+          </div>
+        </Dial>
+        <Scores view={view} game={game} />
+      </>
+    )
+  }
+  const top = game.scores.filter((s) => s.score === game.scores[0].score).map((s) => s.id)
+  return <><Lead>On the same wavelength as everyone</Lead><Title>{nameList(view, top)}</Title><Scores view={view} game={game} /></>
+}
+
+function Scores({ view, game }: { view: View; game: DialView }) {
+  return (
+    <ol className="grid grid-cols-4 gap-x-[2.4em] gap-y-[0.8em] text-left">
+      {game.scores.map(({ id, score }) => {
+        const points = id === game.giver ? game.giverPoints : game.guesses!.find((g) => g.id === id)?.points
+        return (
+          <li key={id} className="flex items-center gap-[0.7em]">
+            <Avatar player={playerOf(view, id)} className="size-[2.4em]" />
+            <span>
+              <span className="block text-[1.15em] font-medium">{playerOf(view, id).name}, {score}</span>
+              {game.phase === "result" && <span className="text-muted-foreground">{points === undefined ? "no guess" : `+${points}${id === game.giver ? " for the clue" : ""}`}</span>}
+            </span>
+          </li>
+        )
+      })}
+    </ol>
   )
 }
 

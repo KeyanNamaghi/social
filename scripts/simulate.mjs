@@ -147,6 +147,63 @@ assert.equal(taps, 56, "every entry is shown, and double taps don't skip any")
 for (const e of Object.values(stories)) assert.equal(new Set(e.map((x) => x.by)).size, 7, "seven different people per story")
 console.log("telephone: 8 stories of 7, all revealed")
 
+// On the Dial
+await act(host.key, { type: "end" })
+await act(host.key, { type: "start", game: "dial" })
+const givers = new Set()
+const totals = {}
+const worth = (off) => (off <= 4 ? 4 : off <= 10 ? 3 : off <= 17 ? 2 : off <= 25 ? 1 : 0)
+for (let round = 1; round <= 8; round++) {
+  s = await tv()
+  assert.equal(s.game.phase, "clue")
+  assert.equal(s.game.round, round)
+  const giver = byId(s.game.giver)
+  givers.add(giver.id)
+  assert.equal(s.game.target, null, "the TV isn't sent the target")
+  assert.equal(s.game.choices, null, "the TV isn't sent the scales")
+  const guessers = phones.filter((p) => p !== giver)
+  const secret = (await get(giver.key)).game
+  assert.equal(secret.choices.length, 3)
+  await act(guessers[0].key, { type: "submit", token: s.game.token, text: "cheeky", choice: 0 })
+  assert.equal((await tv()).game.phase, "clue", "only the clue giver can give a clue")
+  if (round === 3) { // they've wandered off
+    await act(host.key, { type: "force", token: s.game.token })
+    continue
+  }
+  await act(giver.key, { type: "submit", token: s.game.token, text: `Clue ${round}`, choice: 1 })
+  s = await tv()
+  assert.equal(s.game.phase, "slide")
+  assert.deepEqual(s.game.scale, secret.choices[1])
+  for (const v of await Promise.all(guessers.map((p) => get(p.key)))) assert.equal(v.game.target, null, "guessers aren't sent the target")
+  await act(giver.key, { type: "slide", token: s.game.token, value: secret.target })
+  assert.ok(!(await get(giver.key)).game.waiting.includes(giver.id) && (await tv()).game.waiting.length === 7, "the clue giver can't guess")
+  const values = guessers.map((_, i) => Math.max(0, Math.min(100, secret.target + (i - 3) * 6)))
+  await Promise.all(guessers.map((p, i) => act(p.key, { type: "slide", token: s.game.token, value: values[i] })))
+  s = await tv()
+  assert.equal(s.game.phase, "result")
+  assert.equal(s.game.target, secret.target)
+  const points = values.map((v) => worth(Math.abs(v - secret.target)))
+  guessers.forEach((p, i) => (totals[p.id] = (totals[p.id] ?? 0) + points[i]))
+  totals[giver.id] = (totals[giver.id] ?? 0) + Math.round(points.reduce((a, b) => a + b, 0) / 7)
+  for (const { id, score } of s.game.scores) assert.equal(score, totals[id] ?? 0, "scores add up")
+  await all((p) => act(p.key, { type: "next", token: s.game.token }))
+}
+assert.equal(givers.size, 8, "everyone gives one clue")
+assert.equal((await tv()).game.phase, "final")
+await act(host.key, { type: "start", game: "dial" })
+s = await tv()
+if (s.game.giver !== host.id) { // the clue giver leaves the party for good
+  const gone = byId(s.game.giver)
+  await act(gone.key, { type: "leave" })
+  s = await tv()
+  assert.notEqual(s.game.giver, gone.id, "the turn passes on if the clue giver leaves")
+  assert.equal(s.game.total, 8)
+  await act(host.key, { type: "end" })
+  gone.key = (await join(gone.name)).key
+  gone.id = (await get(gone.key)).me
+}
+console.log("dial: 8 rounds, secrets kept, scores right")
+
 // Late joiner, someone leaving, junk input and reconnecting
 await act(host.key, { type: "end" })
 await act(host.key, { type: "start", game: "likely" })

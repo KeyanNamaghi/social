@@ -7,6 +7,7 @@ import type { Entry, GameKind, PlayerView, Stroke, View } from "@/lib/game/types
 export const GAMES: Record<GameKind, { name: string; blurb: string }> = {
   imposter: { name: "Imposter", blurb: "Everyone knows the word except one of you. Find the faker." },
   likely: { name: "Most Likely To", blurb: "Ten questions, secret votes, no mercy." },
+  dial: { name: "On the Dial", blurb: "One clue, one hidden spot on the scale. How close can you get?" },
   telephone: { name: "Drawing Telephone", blurb: "Write it, draw it, guess it, and watch it all go wrong." },
 }
 

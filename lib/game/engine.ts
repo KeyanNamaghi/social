@@ -1,10 +1,11 @@
-import { IMPOSTER_WORDS, LIKELY_PROMPTS, TELEPHONE_STARTERS } from "./content"
+import { DIAL_SCALES, IMPOSTER_WORDS, LIKELY_PROMPTS, TELEPHONE_STARTERS } from "./content"
 import {
   MIN_PLAYERS,
   type Action,
   type Entry,
   type GameKind,
   type GameView,
+  type Scale,
   type Stroke,
   type View,
 } from "./types"
@@ -46,7 +47,21 @@ type Telephone = {
   chain: number
   shown: number
 }
-type Game = Imposter | Likely | Telephone
+type Dial = {
+  kind: "dial"
+  phase: "clue" | "slide" | "result" | "final"
+  roster: string[]
+  /** Who gives the clue in each round. */
+  givers: string[]
+  round: number
+  choices: string[]
+  scale: string
+  clue: string
+  target: number
+  guesses: Map<string, number>
+  scores: Map<string, number>
+}
+type Game = Imposter | Likely | Telephone | Dial
 
 export type State = {
   v: number
@@ -59,8 +74,10 @@ export type State = {
 const LIKELY_ROUNDS = 10
 const MAX_TELEPHONE_STEPS = 7
 const SUBMIT_GRACE = 4_000
+const MAX_DIAL_ROUNDS = 8
 export const NAME_MAX = 14
 export const TEXT_MAX = 80
+export const CLUE_MAX = 40
 
 export function createState(): State {
   // Starting from the clock means phones notice if the server was restarted.
@@ -103,6 +120,11 @@ function waitingOn(s: State): string[] {
     if (g.phase === "guess") return [g.imposterId]
   }
   if (g.kind === "likely" && g.phase === "vote") return present.filter((id) => !g.votes.has(id))
+  if (g.kind === "dial") {
+    const giver = g.givers[g.round]
+    if (g.phase === "clue") return present.filter((id) => id === giver)
+    if (g.phase === "slide") return present.filter((id) => id !== giver && !g.guesses.has(id))
+  }
   if (g.kind === "telephone" && g.phase === "play") return present.filter((id) => !g.submitted.has(id))
   return []
 }
@@ -139,6 +161,12 @@ function startGame(s: State, kind: GameKind) {
       prompts: drawFresh(s, LIKELY_PROMPTS, LIKELY_ROUNDS),
       votes: new Map(), winners: [],
     }
+  } else if (kind === "dial") {
+    s.game = {
+      kind, phase: "clue", roster, givers: shuffle(roster).slice(0, MAX_DIAL_ROUNDS), round: 0,
+      choices: [], scale: "", clue: "", target: 0, guesses: new Map(), scores: new Map(),
+    }
+    dealDial(s, s.game)
   } else {
     // An odd number of steps means every chain ends on a written guess.
     const longest = Math.min(roster.length, MAX_TELEPHONE_STEPS)
@@ -155,6 +183,41 @@ function startGame(s: State, kind: GameKind) {
     setDeadline(s.game)
   }
   moveOn(s)
+}
+
+// ---------- dial ----------
+
+function dealDial(s: State, g: Dial) {
+  g.phase = "clue"
+  g.choices = drawFresh(s, DIAL_SCALES, 3)
+  g.target = 3 + Math.floor(Math.random() * 95)
+  g.scale = g.clue = ""
+  g.guesses = new Map()
+}
+
+function nextDial(s: State, g: Dial) {
+  if (g.round + 1 >= g.givers.length) g.phase = "final"
+  else {
+    g.round++
+    dealDial(s, g)
+  }
+  moveOn(s)
+}
+
+export function dialPoints(target: number, guess: number) {
+  const off = Math.abs(target - guess)
+  return off <= 4 ? 4 : off <= 10 ? 3 : off <= 17 ? 2 : off <= 25 ? 1 : 0
+}
+
+/** The clue giver earns the group's average, so a clue only one person gets isn't enough. */
+function giverPoints(g: Dial) {
+  const points = [...g.guesses.values()].map((v) => dialPoints(g.target, v))
+  return points.length ? Math.round(points.reduce<number>((a, b) => a + b, 0) / points.length) : 0
+}
+
+const toScale = (text: string): Scale => {
+  const [left, right] = text.split("|")
+  return { left, right }
 }
 
 // ---------- telephone ----------
@@ -226,6 +289,14 @@ function resolvePhase(s: State) {
     moveOn(s)
   } else if (g.kind === "telephone" && g.phase === "play") {
     advanceTelephone(s, g)
+  } else if (g.kind === "dial" && g.phase === "clue") {
+    nextDial(s, g) // the clue giver has wandered off, so skip their turn
+  } else if (g.kind === "dial" && g.phase === "slide") {
+    const add = (id: string, points: number) => g.scores.set(id, (g.scores.get(id) ?? 0) + points)
+    for (const [id, value] of g.guesses) add(id, dialPoints(g.target, value))
+    add(g.givers[g.round], giverPoints(g))
+    g.phase = "result"
+    moveOn(s)
   }
 }
 
@@ -256,6 +327,8 @@ function next(s: State) {
       g.shown = 1
     } else g.phase = "done"
     moveOn(s)
+  } else if (g.kind === "dial" && g.phase === "result") {
+    nextDial(s, g)
   }
 }
 
@@ -274,6 +347,12 @@ function removePlayer(s: State, id: string) {
       g.votes.delete(id)
       for (const [voter, target] of g.votes) if (target === id) g.votes.delete(voter)
     }
+  }
+  if (g.kind === "dial") {
+    g.guesses.delete(id)
+    const wasGiving = g.phase === "clue" && g.givers[g.round] === id
+    g.givers = g.givers.filter((x, i) => x !== id || i <= g.round)
+    if (wasGiving) nextDial(s, g)
   }
   if (s.players.length < MIN_PLAYERS || (g.kind === "imposter" && g.phase !== "result" && g.imposterId === id)) {
     s.game = null
@@ -323,7 +402,7 @@ export function act(s: State, key: string, a: Action) {
   if (!me) return
   s.v++
   if (a.type === "start") {
-    if (isFinished(s.game) && ["imposter", "likely", "telephone"].includes(a.game)) startGame(s, a.game)
+    if (isFinished(s.game) && ["imposter", "likely", "telephone", "dial"].includes(a.game)) startGame(s, a.game)
     return
   }
   if (a.type === "end") {
@@ -339,13 +418,26 @@ export function act(s: State, key: string, a: Action) {
     if (a.type === "force") return resolvePhase(s)
     if (!g.roster.includes(me.id)) return
     if (a.type === "ready" && g.kind === "imposter" && g.phase === "deal") g.ready.add(me.id)
-    if (a.type === "vote" && g.kind !== "telephone" && g.phase === "vote" && g.roster.includes(a.target)) {
+    if (a.type === "vote" && (g.kind === "imposter" || g.kind === "likely") && g.phase === "vote" && g.roster.includes(a.target)) {
       if (g.kind === "imposter" && a.target === me.id) return
       g.votes.set(me.id, a.target)
     }
     if (a.type === "guess" && g.kind === "imposter" && g.phase === "guess" && me.id === g.imposterId && g.options.includes(a.word)) {
       g.guess = a.word
       return resolvePhase(s)
+    }
+    if (a.type === "submit" && g.kind === "dial" && g.phase === "clue" && me.id === g.givers[g.round]) {
+      const clue = String(a.text ?? "").trim().slice(0, CLUE_MAX)
+      const scale = g.choices[Number(a.choice)]
+      if (!clue || !scale) return
+      g.choices.forEach((c) => c !== scale && s.used.delete(c)) // the others can come up again
+      g.clue = clue
+      g.scale = scale
+      g.phase = "slide"
+      return moveOn(s)
+    }
+    if (a.type === "slide" && g.kind === "dial" && g.phase === "slide" && me.id !== g.givers[g.round] && Number.isFinite(a.value)) {
+      g.guesses.set(me.id, Math.max(0, Math.min(100, Math.round(a.value))))
     }
     if (a.type === "submit" && g.kind === "telephone" && g.phase === "play") {
       if (modeOf(g.step) === "drawing") g.submitted.set(me.id, { by: me.id, type: "drawing", strokes: cleanStrokes(a.strokes) })
@@ -357,7 +449,7 @@ export function act(s: State, key: string, a: Action) {
   }
   // Everyone's in? Move on automatically.
   const g = s.game
-  const collecting = g && (g.phase === "deal" || g.phase === "vote" || g.phase === "play")
+  const collecting = g && (g.phase === "deal" || g.phase === "vote" || g.phase === "play" || g.phase === "slide")
   if (collecting && waitingOn(s).length === 0) resolvePhase(s)
 }
 
@@ -404,6 +496,21 @@ function gameView(s: State, g: Game, me: string | null): GameView {
             .map((id) => ({ id, titles: g.winners.filter((w) => w.ids.includes(id)).map((w) => w.title) }))
             .sort((a, b) => b.titles.length - a.titles.length)
         : null,
+    }
+  }
+  if (g.kind === "dial") {
+    const giver = g.givers[g.round]
+    const revealed = g.phase === "result" || g.phase === "final"
+    return {
+      ...base, kind: g.kind, phase: g.phase, round: g.round + 1, total: g.givers.length, giver,
+      choices: g.phase === "clue" && me === giver ? g.choices.map(toScale) : null,
+      scale: g.scale ? toScale(g.scale) : null,
+      clue: g.clue || null,
+      target: revealed || me === giver ? g.target : null,
+      myGuess: me ? (g.guesses.get(me) ?? null) : null,
+      guesses: revealed ? [...g.guesses].map(([id, value]) => ({ id, value, points: dialPoints(g.target, value) })) : null,
+      giverPoints: revealed ? giverPoints(g) : 0,
+      scores: g.roster.map((id) => ({ id, score: g.scores.get(id) ?? 0 })).sort((a, b) => b.score - a.score),
     }
   }
   const holding = playing && g.phase === "play" ? g.chains[chainFor(g, me)] : null

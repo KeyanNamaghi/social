@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input"
 import { useParty } from "@/hooks/use-party"
 import { MIN_PLAYERS, type Action, type GameKind, type GameView, type View } from "@/lib/game/types"
 import { Avatar, GAMES, nameList, playerOf } from "./bits"
+import { DialPhone } from "./phone-dial"
 import { ImposterPhone } from "./phone-imposter"
 import { LikelyPhone } from "./phone-likely"
 import { TelephonePhone } from "./phone-telephone"
@@ -42,6 +43,7 @@ export function Phone({ needsCode, givenCode }: { needsCode: boolean; givenCode:
       {game && game.roster.includes(me) && (
         game.kind === "imposter" ? <ImposterPhone {...{ view, game, me, at, act }} />
         : game.kind === "likely" ? <LikelyPhone {...{ view, game, me, at, act }} />
+        : game.kind === "dial" ? <DialPhone {...{ view, game, me, at, act }} />
         : <TelephonePhone {...{ view, game, me, at, act }} />
       )}
     </Screen>
