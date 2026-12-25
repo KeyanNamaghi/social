@@ -9,9 +9,11 @@ import {
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { useParty } from "@/hooks/use-party"
-import { MIN_PLAYERS, type Action, type GameKind, type GameView, type View } from "@/lib/game/types"
+import { MIN_PLAYERS, minPlayers, type Action, type GameKind, type GameView, type View } from "@/lib/game/types"
 import { Avatar, GAMES, nameList, playerOf } from "./bits"
+import { AgentsPhone } from "./phone-agents"
 import { DialPhone } from "./phone-dial"
+import { ForeheadPhone } from "./phone-forehead"
 import { ImposterPhone } from "./phone-imposter"
 import { LikelyPhone } from "./phone-likely"
 import { TelephonePhone } from "./phone-telephone"
@@ -41,10 +43,12 @@ export function Phone({ needsCode, givenCode }: { needsCode: boolean; givenCode:
         <Message title="A game is under way">You&apos;re in. You&apos;ll join when the next one starts, so watch the TV for now.</Message>
       )}
       {game && game.roster.includes(me) && (
-        game.kind === "imposter" ? <ImposterPhone {...{ view, game, me, at, act }} />
+        game.kind === "telephone" ? <TelephonePhone {...{ view, game, me, at, act }} />
         : game.kind === "likely" ? <LikelyPhone {...{ view, game, me, at, act }} />
+        : game.kind === "agents" ? <AgentsPhone {...{ view, game, me, at, act }} />
+        : game.kind === "forehead" ? <ForeheadPhone {...{ view, game, me, at, act }} />
         : game.kind === "dial" ? <DialPhone {...{ view, game, me, at, act }} />
-        : <TelephonePhone {...{ view, game, me, at, act }} />
+        : <ImposterPhone {...{ view, game, me, at, act }} />
       )}
     </Screen>
   )
@@ -206,7 +210,7 @@ function Lobby({ view, act }: { view: View; act: PhoneProps["act"] }) {
       </section>
       <section className="flex flex-col gap-3">
         {(Object.keys(GAMES) as GameKind[]).map((kind) => (
-          <button key={kind} type="button" disabled={!enough} onClick={() => act({ type: "start", game: kind })}
+          <button key={kind} type="button" disabled={view.players.length < minPlayers(kind)} onClick={() => act({ type: "start", game: kind })}
             className="rounded-2xl bg-primary p-4 text-left text-primary-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring active:translate-y-px disabled:bg-card disabled:text-muted-foreground">
             <span className="font-heading block text-2xl font-bold">{GAMES[kind].name}</span>
             <span className="mt-0.5 block">{GAMES[kind].blurb}</span>

@@ -40,9 +40,10 @@ function simplify(p: number[], tolerance = 2): number[] {
   return p.filter((_, i) => keep.has(i >> 1))
 }
 
-export function Sketchpad({ strokes, onChange }: { strokes: Stroke[]; onChange: (strokes: Stroke[]) => void }) {
-  const [ink, setInk] = useState(0)
-  const [width, setWidth] = useState(WIDTHS[0].w)
+/** The paper itself. Follows one finger at a time and reports each finished line. */
+export function DrawArea({ strokes, ink, width, onLine, disabled, className }: {
+  strokes: Stroke[]; ink: number; width: number; onLine: (line: Stroke) => void; disabled?: boolean; className?: string
+}) {
   const [live, setLive] = useState<Stroke | null>(null)
   const current = useRef<{ id: number; stroke: Stroke } | null>(null)
 
@@ -62,31 +63,39 @@ export function Sketchpad({ strokes, onChange }: { strokes: Stroke[]; onChange: 
   const finish = (e: PointerEvent) => {
     if (current.current?.id !== e.pointerId) return
     const { stroke } = current.current
-    onChange([...strokes, { ...stroke, p: simplify(stroke.p) }])
+    onLine({ ...stroke, p: simplify(stroke.p) })
     current.current = null
     setLive(null)
   }
 
   return (
+    <svg
+      viewBox="0 0 1000 1000"
+      role="img"
+      aria-label="Drawing area"
+      className={cn("aspect-square w-full min-w-48 touch-none rounded-xl bg-[#fffdf6] select-none", !disabled && "cursor-crosshair", className)}
+      onPointerDown={(e) => {
+        if (disabled || current.current) return // ignore a second finger or resting palm
+        e.currentTarget.setPointerCapture(e.pointerId)
+        current.current = { id: e.pointerId, stroke: { c: ink, w: width, p: [] } }
+        add(e)
+      }}
+      onPointerMove={(e) => current.current?.id === e.pointerId && add(e)}
+      onPointerUp={finish}
+      onPointerCancel={finish}
+    >
+      <Finished strokes={strokes} />
+      {live && <StrokePath stroke={live} />}
+    </svg>
+  )
+}
+
+export function Sketchpad({ strokes, onChange }: { strokes: Stroke[]; onChange: (strokes: Stroke[]) => void }) {
+  const [ink, setInk] = useState(0)
+  const [width, setWidth] = useState(WIDTHS[0].w)
+  return (
     <div className="flex flex-col items-center gap-3">
-      <svg
-        viewBox="0 0 1000 1000"
-        role="img"
-        aria-label="Drawing area"
-        className="aspect-square w-full max-w-[min(100%,calc(100dvh-25rem))] min-w-48 cursor-crosshair touch-none rounded-xl bg-[#fffdf6] select-none"
-        onPointerDown={(e) => {
-          if (current.current) return // ignore a second finger or resting palm
-          e.currentTarget.setPointerCapture(e.pointerId)
-          current.current = { id: e.pointerId, stroke: { c: ink, w: width, p: [] } }
-          add(e)
-        }}
-        onPointerMove={(e) => current.current?.id === e.pointerId && add(e)}
-        onPointerUp={finish}
-        onPointerCancel={finish}
-      >
-        <Finished strokes={strokes} />
-        {live && <StrokePath stroke={live} />}
-      </svg>
+      <DrawArea strokes={strokes} ink={ink} width={width} onLine={(line) => onChange([...strokes, line])} className="max-w-[min(100%,calc(100dvh-25rem))]" />
       <div className="flex w-full max-w-sm justify-between" role="group" aria-label="Colour">
         {INKS.map((color, i) => (
           <button

@@ -1,5 +1,6 @@
 // Plays every game end to end with 8 pretend phones against a running server.
-// Usage: PARTY_CODE=... node scripts/simulate.mjs http://localhost:3100[,http://localhost:3101] [timer]
+// Usage: PARTY_CODE=... node scripts/simulate.mjs http://localhost:3100[,http://localhost:3101] [timer|teams|shout-timer]
+// With no mode it plays the original four games; "teams" plays Undercover Artist, Secret Agents and Forehead Words.
 // Give several addresses to check that copies of the app sharing one database stay in step.
 import assert from "node:assert/strict"
 
@@ -45,6 +46,250 @@ if (process.argv[3] === "timer") {
   }
   await all(async (p) => assert.ok((await get(p.key)).game.source.text.length > 0, "everyone has something to draw"))
   console.log(`timer: moved on by itself after ${Math.round((Date.now() - start) / 1000)}s`)
+  process.exit(0)
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+const start = async (game) => { await act(host.key, { type: "start", game }); return (await tv()).game }
+const end = () => act(host.key, { type: "end" })
+
+if (process.argv[3] === "shout-timer") {
+  let g = await start("forehead")
+  await act(host.key, { type: "next", token: g.token })
+  g = (await tv()).game
+  const guesser = byId(g.guesser)
+  await act(guesser.key, { type: "pack", token: g.token, pack: "Films" })
+  g = (await tv()).game
+  await act(guesser.key, { type: "marks", token: g.token, marks: [true, false] })
+  const began = Date.now()
+  while ((await tv()).game.phase === "shout") {
+    assert.ok(Date.now() - began < 80_000, "the round never ended")
+    await sleep(1000)
+  }
+  assert.equal((await tv()).game.correct, 1, "taps survive the guesser's phone dying")
+  console.log(`shout-timer: ended by itself after ${Math.round((Date.now() - began) / 1000)}s`)
+  process.exit(0)
+}
+
+if (process.argv[3] === "teams") {
+  // ---- Undercover Artist
+  for (let round = 0; round < 6; round++) {
+    let g = await start("artist")
+    if (round) { await end(); g = await start("artist") }
+    assert.equal(g.phase, "deal")
+    assert.equal(g.role, null)
+    assert.equal(g.imposterId, null)
+    const views = await all((p) => get(p.key))
+    const [fakeView, ...others] = views.filter((v) => v.game.role.imposter)
+    assert.equal(others.length, 0, "one undercover artist")
+    const { word } = views.find((v) => v.game.role.word).game.role
+    assert.ok(!JSON.stringify(fakeView).includes(`"${word}"`), "the undercover artist isn't sent the word")
+    const fake = byId(fakeView.me)
+    await all((p) => act(p.key, { type: "ready", token: g.token }))
+    const drew = {}
+    for (let turn = 0; turn < 16; turn++) {
+      g = (await tv()).game
+      assert.equal(g.phase, "draw")
+      assert.equal(g.sketch.strokes.length, turn)
+      assert.equal(g.sketch.lap, turn < 8 ? 1 : 2)
+      const drawer = byId(g.sketch.drawer)
+      drew[drawer.id] = (drew[drawer.id] ?? 0) + 1
+      const line = { type: "submit", token: g.token, strokes: [...scribble, ...scribble] }
+      await act(phones.find((p) => p !== drawer).key, line)
+      assert.equal((await tv()).game.sketch.strokes.length, turn, "nobody draws out of turn")
+      await Promise.all([act(drawer.key, line), act(drawer.key, line)]) // double tap
+      assert.equal((await tv()).game.sketch.strokes.length, turn + 1, "one line per turn")
+    }
+    assert.ok(Object.values(drew).every((n) => n === 2) && Object.keys(drew).length === 8, "two lines each")
+    g = (await tv()).game
+    assert.equal(g.phase, "vote")
+    const scapegoat = phones.find((p) => p !== fake)
+    const caught = round % 2 === 0
+    await all((p) => {
+      let target = caught ? fake.id : scapegoat.id
+      if (target === p.id) target = phones.find((q) => q !== p && q !== fake).id
+      return act(p.key, { type: "vote", token: g.token, target })
+    })
+    g = (await tv()).game
+    if (caught) {
+      assert.equal(g.phase, "guess")
+      await act(fake.key, { type: "guess", token: g.token, word })
+      g = (await tv()).game
+    }
+    assert.equal(g.phase, "result")
+    assert.equal(g.result.caught, caught)
+    assert.equal(g.result.word, word)
+    if (round === 0) { // straight into another round
+      await act(host.key, { type: "next", token: g.token })
+      g = (await tv()).game
+      assert.equal(g.kind, "artist")
+      assert.equal(g.phase, "deal")
+    }
+    await end()
+  }
+  // Someone leaves on their turn
+  let g = await start("artist")
+  await all((p) => act(p.key, { type: "ready", token: g.token }))
+  const fakeId = (await all((p) => get(p.key))).find((v) => v.game.role.imposter).me
+  g = (await tv()).game
+  while (g.sketch.drawer === fakeId || g.sketch.drawer === host.id) {
+    await act(byId(g.sketch.drawer).key, { type: "submit", token: g.token, strokes: scribble })
+    g = (await tv()).game
+  }
+  const quitter = byId(g.sketch.drawer)
+  await act(quitter.key, { type: "leave" })
+  g = (await tv()).game
+  assert.equal(g.phase, "draw")
+  assert.notEqual(g.sketch.drawer, quitter.id, "the pen passes on")
+  for (let i = 0; g.phase === "draw"; i++) {
+    assert.ok(i < 16)
+    assert.notEqual(g.sketch.drawer, quitter.id)
+    if (i === 2) await act(host.key, { type: "force", token: g.token })
+    else await act(byId(g.sketch.drawer).key, { type: "submit", token: g.token, strokes: scribble })
+    g = (await tv()).game
+  }
+  assert.equal(g.phase, "vote")
+  await end()
+  quitter.key = (await join(quitter.name)).key
+  quitter.id = (await get(quitter.key)).me
+  console.log("artist: 6 rounds, one line per turn, leaving handled")
+
+  // ---- Secret Agents
+  const endings = {}
+  for (let n = 0; n < 6; n++) {
+    g = await start("agents")
+    assert.equal(g.phase, "teams")
+    assert.deepEqual(g.teams.map((t) => t.length), [4, 4])
+    if (n === 0) {
+      const mover = byId(g.teams[0][1])
+      await act(mover.key, { type: "team", token: g.token, op: "switch" })
+      await act(mover.key, { type: "team", token: g.token, op: "lead" })
+      g = (await tv()).game
+      assert.equal(g.teams[1][0], mover.id)
+      assert.deepEqual(g.teams.map((t) => t.length), [3, 5])
+      await act(host.key, { type: "team", token: g.token, op: "shuffle" })
+      g = (await tv()).game
+      assert.deepEqual(g.teams.map((t) => t.length), [4, 4])
+    }
+    await all((p) => act(p.key, { type: "next", token: g.token }))
+    g = (await tv()).game
+    assert.equal(g.words.length, 25)
+    assert.ok(g.words.every((w) => w.owner === null), "the TV isn't sent the key")
+    assert.equal(g.remaining[g.turn], 9)
+    const key = (await get(byId(g.teams[0][0]).key)).game.words
+    assert.deepEqual((await get(byId(g.teams[1][0]).key)).game.words, key, "both spymasters see the same key")
+    assert.ok((await get(byId(g.teams[0][1]).key)).game.words.every((w) => w.owner === null), "guessers aren't sent the key")
+    const count = (o) => key.filter((w) => w.owner === o).length
+    assert.deepEqual([count(0) + count(1), count("neutral"), count("assassin")], [17, 7, 1])
+    const find = (o) => g.words.findIndex((w, i) => !w.shown && key[i].owner === o)
+    const plan = ["win", "assassin", "win", "assassin", "win", "win"][n]
+    for (let guard = 0; g.phase !== "over"; guard++) {
+      assert.ok(guard < 60, "game never ended")
+      const team = g.turn
+      const [boss, ...rest] = g.teams[team].map(byId)
+      const give = (word, c, who = boss) => act(who.key, { type: "clue", token: g.token, word, count: c })
+      for (const [w, c, who] of [["two words", 1], [g.words[find(team)].word, 1], ["Fine", 0], ["Fine", 1, rest[0]]]) await give(w, c, who)
+      assert.equal((await tv()).game.phase, "clue", "bad clues are refused")
+      await give("Zebra", 2)
+      g = (await tv()).game
+      assert.equal(g.phase, "pick")
+      assert.equal(g.left, 3)
+      const pick = async (index) => {
+        await act(boss.key, { type: "pick", token: g.token, index })
+        await act(g.teams[team === 0 ? 1 : 0].map(byId)[1].key, { type: "pick", token: g.token, index })
+        assert.equal(Object.keys((await tv()).game.picks).length, 0, "only guessers on this team can pick")
+        await act(rest[0].key, { type: "pick", token: g.token, index })
+        assert.ok(!(await tv()).game.words[index].shown, "one vote of three isn't enough")
+        await Promise.all([1, 2].map((i) => act(rest[i].key, { type: "pick", token: g.token, index }))) // both at once
+        const next = (await tv()).game
+        assert.ok(next.words[index].shown)
+        assert.equal(next.words.filter((w) => w.shown).length, g.words.filter((w) => w.shown).length + 1, "one word per vote")
+        g = next
+      }
+      if (plan === "assassin" && guard === 2) {
+        await pick(find("assassin"))
+        assert.equal(g.phase, "over")
+        assert.equal(g.winner, team === 0 ? 1 : 0, "the assassin loses it for you")
+        break
+      }
+      await pick(find(team))
+      if (g.phase === "over") { assert.equal(g.winner, team); break }
+      assert.equal(g.turn, team, "a right answer keeps your turn")
+      if (guard % 3 === 0) await act(rest[0].key, { type: "pass", token: g.token })
+      else if (guard % 3 === 1 && find("neutral") >= 0) await pick(find("neutral"))
+      else await act(host.key, { type: "force", token: g.token })
+      g = (await tv()).game
+      assert.equal(g.phase, "clue")
+      assert.equal(g.turn, team === 0 ? 1 : 0, "the turn passes over")
+    }
+    endings[plan] = (endings[plan] ?? 0) + 1
+    assert.ok((await tv()).game.words.every((w) => w.owner !== null), "the key is shown at the end")
+  }
+  // Not enough left on a team
+  g = await start("agents")
+  await act(host.key, { type: "next", token: g.token })
+  const thin = g.teams.find((t) => !t.includes(host.id)).map(byId)
+  for (const p of thin.slice(0, 2)) await act(p.key, { type: "leave" })
+  assert.ok((await tv()).game, "two is still a team")
+  await act(thin[2].key, { type: "leave" })
+  assert.equal((await tv()).game, null, "one isn't")
+  for (const p of thin.slice(0, 3)) { p.key = (await join(p.name)).key; p.id = (await get(p.key)).me }
+  console.log("agents: 6 games, key kept secret", endings)
+
+  // ---- Forehead Words
+  g = await start("forehead")
+  await act(host.key, { type: "next", token: g.token })
+  const expected = [0, 0]
+  const guessed = new Set()
+  const seen = new Set()
+  for (let turn = 1; turn <= 8; turn++) {
+    g = (await tv()).game
+    assert.equal(g.phase, "ready")
+    assert.equal(g.turn, turn)
+    const p = byId(g.guesser)
+    const watcher = phones.find((q) => q !== p)
+    guessed.add(p.id)
+    if (turn === 5) { await act(host.key, { type: "force", token: g.token }); continue }
+    await act(watcher.key, { type: "pack", token: g.token, pack: "Animals" })
+    await act(p.key, { type: "pack", token: g.token, pack: "constructor" })
+    assert.equal((await tv()).game.phase, "ready", "only the guesser picks, and only real packs")
+    await act(p.key, { type: "pack", token: g.token, pack: "Animals" })
+    g = (await tv()).game
+    assert.equal(g.phase, "shout")
+    assert.equal(g.words.length, 0, "the TV isn't sent the words")
+    assert.equal((await get(watcher.key)).game.words.length, 0)
+    const { words } = (await get(p.key)).game
+    assert.equal(words.length, 30)
+    if (turn <= 4) for (const w of words.slice(0, 3)) { assert.ok(!seen.has(w), "no repeats until the pack runs out"); seen.add(w) }
+    await act(p.key, { type: "marks", token: g.token, marks: [true, false] })
+    await act(p.key, { type: "marks", token: g.token, marks: [true] }) // arrives late
+    assert.equal((await tv()).game.correct, 1)
+    await act(p.key, { type: "marks", token: g.token, marks: [true, false, true], done: true })
+    g = (await tv()).game
+    assert.equal(g.phase, "recap")
+    assert.deepEqual(g.words, words.slice(0, 3))
+    await act(p.key, { type: "marks", token: g.token, marks: [true, true, true, true] })
+    await act(watcher.key, { type: "marks", token: g.token, marks: [false, false, false] })
+    assert.equal((await tv()).game.correct, 2, "no adding words afterwards, and only the guesser can correct")
+    await act(p.key, { type: "marks", token: g.token, marks: [true, true, true] })
+    expected[g.team] += 3
+    assert.deepEqual((await tv()).game.scores, expected)
+    await all((q) => act(q.key, { type: "next", token: g.token }))
+  }
+  g = (await tv()).game
+  assert.equal(g.phase, "over")
+  assert.deepEqual(g.scores, expected)
+  assert.equal(guessed.size, 8, "everyone guesses once")
+  await act(host.key, { type: "start", game: "forehead" })
+  assert.equal((await tv()).game.phase, "teams", "a rematch starts with the teams")
+  await end()
+
+  // Three people can't play team games
+  for (const p of phones.slice(3)) await act(p.key, { type: "leave" })
+  assert.equal(await start("agents"), null)
+  assert.equal((await start("artist")).kind, "artist")
+  console.log("forehead: 8 turns, words kept off the TV, scores right")
+  console.log("all good")
   process.exit(0)
 }
 

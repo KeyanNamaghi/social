@@ -165,3 +165,45 @@ export const DIAL_SCALES: string[] = [
   "Not a crime|Should be a crime",
   "Snack|Meal",
 ]
+
+// Undercover Artist: things you can hint at with a line or two. At least six per category.
+export const ARTIST_WORDS: Record<string, string[]> = {
+  "Animals": ["Elephant", "Snail", "Octopus", "Giraffe", "Hedgehog", "Swan", "Crab", "Camel", "Kangaroo", "Bat"],
+  "Christmas": ["Snowman", "Reindeer", "Stocking", "Christmas tree", "Sleigh", "Candy cane", "Bauble", "Angel", "Chimney", "Present"],
+  "Food": ["Pizza", "Ice cream", "Burger", "Pineapple", "Fried egg", "Banana", "Cupcake", "Croissant", "Spaghetti", "Watermelon"],
+  "Getting about": ["Bicycle", "Hot air balloon", "Submarine", "Helicopter", "Sailing boat", "Tractor", "Rocket", "Scooter", "Train", "Skateboard"],
+  "Around the house": ["Teapot", "Lamp", "Toilet", "Umbrella", "Scissors", "Armchair", "Toothbrush", "Kettle", "Ladder", "Bath"],
+  "Buildings and places": ["Lighthouse", "Castle", "Igloo", "Windmill", "Pyramid", "Eiffel Tower", "Desert island", "Volcano", "Bridge", "Circus tent"],
+  "People": ["Pirate", "Witch", "Clown", "Astronaut", "Mermaid", "Chef", "Ballerina", "King", "Cowboy", "Wizard"],
+  "Fun and games": ["Guitar", "Football", "Kite", "Tennis racket", "Drum kit", "Bowling", "Roller coaster", "Swing", "Trophy", "Fishing rod"],
+}
+
+// Secret Agents: single words with more than one meaning work best. 25 are used per game.
+export const AGENT_WORDS: string[] = [
+  "Anchor", "Apple", "Badge", "Band", "Bank", "Bark", "Bat", "Battery", "Bell", "Board", "Bolt", "Bond", "Boot", "Bow", "Bowl",
+  "Bridge", "Bulb", "Button", "Cabinet", "Candle", "Cap", "Card", "Carol", "Castle", "Cell", "Chain", "Change", "Chest", "Chip",
+  "Chocolate", "Circle", "Cloak", "Clock", "Club", "Coach", "Code", "Cold", "Column", "Cracker", "Crane", "Cricket", "Cross",
+  "Crown", "Current", "Date", "Deck", "Diamond", "Doctor", "Dragon", "Draft", "Dress", "Drill", "Drop", "Eagle", "Engine", "Fair",
+  "Fan", "Field", "File", "Fire", "Fish", "Flat", "Flute", "Fly", "Forest", "Fork", "Frost", "Gear", "Ghost", "Giant", "Glass",
+  "Glove", "Gold", "Grace", "Ham", "Hand", "Hawk", "Holly", "Honey", "Hook", "Horn", "Ice", "Iron", "Ivory", "Jam", "Jet", "Judge",
+  "Key", "King", "Knight", "Lab", "Lace", "Ladder", "Lemon", "Letter", "Light", "Line", "Lion", "Log", "Map", "March", "Mask",
+  "Match", "Mercury", "Mine", "Mint", "Model", "Moon", "Mouse", "Mug", "Nail", "Needle", "Net", "Note", "Nurse", "Nut", "Oil",
+  "Opera", "Orange", "Organ", "Palm", "Park", "Party", "Pie", "Pilot", "Pipe", "Pitch", "Plane", "Plate", "Play", "Plot", "Poison",
+  "Pole", "Port", "Post", "Pound", "Press", "Pudding", "Pupil", "Queen", "Racket", "Ring", "Robin", "Rock", "Root", "Rose",
+  "Ruler", "Sack", "Satellite", "Scale", "School", "Screen", "Seal", "Shadow", "Shark", "Shell", "Ship", "Shot", "Silver", "Snow",
+  "Sock", "Spider", "Spring", "Square", "Staff", "Star", "Stick", "Stocking", "Straw", "Strike", "Suit", "Swing", "Switch", "Table",
+  "Tank", "Tap", "Temple", "Tie", "Toast", "Torch", "Track", "Train", "Trip", "Trunk", "Turkey", "Vet", "Wave", "Whale", "Whip",
+  "Wind", "Witch", "Yard",
+]
+
+// Forehead Words: each pack is a category the guesser can choose.
+export const FOREHEAD_PACKS: Record<string, string[]> = {
+  "Christmas": ["Rudolph", "Mistletoe", "Mince pie", "Snowball fight", "Santa's beard", "Wrapping paper", "Christmas cracker", "Advent calendar", "Brussels sprouts", "The Grinch", "Home Alone", "Scrooge", "Jingle Bells", "Paper hat", "Secret Santa", "Nativity play", "Three wise men", "Turkey", "Fairy lights", "Elf on the Shelf", "Boxing Day", "Christmas jumper", "Ice skating", "Hot chocolate", "The King's Speech", "Gingerbread house", "Mariah Carey", "Batteries not included", "Pigs in blankets", "North Pole"],
+  "Films": ["Titanic", "Jaws", "Shrek", "The Lion King", "Harry Potter", "Mamma Mia!", "Star Wars", "Grease", "Frozen", "Jurassic Park", "Toy Story", "The Matrix", "Mary Poppins", "Dirty Dancing", "Gladiator", "Ghostbusters", "Paddington", "Barbie", "James Bond", "Finding Nemo", "Forrest Gump", "Rocky", "E.T.", "Top Gun", "The Wizard of Oz", "Bridget Jones", "Back to the Future", "The Godfather", "Pretty Woman", "Batman"],
+  "Animals": ["Penguin", "Kangaroo", "Hedgehog", "Flamingo", "Sloth", "Octopus", "Squirrel", "Peacock", "Meerkat", "Crocodile", "Goldfish", "Gorilla", "Seagull", "Wasp", "Koala", "Camel", "Sausage dog", "Bat", "Jellyfish", "Llama", "Badger", "Tortoise", "Parrot", "Shark", "Skunk", "Hippo", "Snail", "Zebra", "Ostrich", "Walrus"],
+  "Act it out": ["Brushing your teeth", "Surfing", "Changing a nappy", "Milking a cow", "Riding a horse", "Threading a needle", "Walking a big dog", "Ironing", "Sneezing", "Playing the drums", "Skiing", "Making a pancake", "Taking a selfie", "Weightlifting", "Rowing", "Opening champagne", "Climbing a ladder", "Being seasick", "Fishing", "Knitting", "Playing golf", "Hula hooping", "Parking a car", "Putting on tights", "Sleepwalking", "Shaving", "Bowling", "Chopping onions", "Directing traffic", "Doing the splits"],
+  "Famous people": ["David Attenborough", "Beyoncé", "Elvis Presley", "Adele", "David Beckham", "Shakespeare", "Cleopatra", "Elton John", "Queen Victoria", "Albert Einstein", "Taylor Swift", "Gordon Ramsay", "Marilyn Monroe", "Freddie Mercury", "Mary Berry", "Usain Bolt", "Henry VIII", "Oprah Winfrey", "Madonna", "Winston Churchill", "Charlie Chaplin", "Andy Murray", "Dolly Parton", "Mr Bean", "Tom Cruise", "Napoleon", "Stephen Fry", "Florence Nightingale", "Harry Styles", "Michael Jackson"],
+  "Around the house": ["Dishwasher", "Shower curtain", "Remote control", "Air fryer", "Doorbell", "Ironing board", "Tin opener", "Hoover", "Bunk bed", "Smoke alarm", "Hot water bottle", "Toilet brush", "Welcome mat", "Junk drawer", "Cheese grater", "Hairdryer", "Washing line", "Teapot", "Light bulb", "Laundry basket", "Alarm clock", "Bath mat", "Rolling pin", "Letterbox", "Garden gnome", "Bin bag", "Coat hanger", "Whisk", "Radiator", "Piggy bank"],
+  "Very British": ["Queueing", "Fish and chips", "Red phone box", "Talking about the weather", "Full English breakfast", "Stonehenge", "Wellies", "The Archers", "Marmite", "Morris dancing", "Bake Off", "Cricket", "Black cab", "Sunday roast", "Bank holiday traffic", "Digestive biscuit", "Big Ben", "Saying sorry", "Pub quiz", "Garden centre", "Cheese rolling", "Punch and Judy", "Loch Ness Monster", "Cream tea", "The Tube", "Car boot sale", "Caravan", "Beans on toast", "Blackpool", "Charity shop"],
+  "Food and drink": ["Spaghetti bolognese", "Avocado toast", "Espresso", "Cheese fondue", "Doughnut", "Oysters", "Popcorn", "Curry", "Candyfloss", "Sushi", "Garlic bread", "Gravy", "Ketchup", "Pancakes", "Pineapple pizza", "Prosecco", "Trifle", "Jacket potato", "Hot dog", "Birthday cake", "Porridge", "Lasagne", "Watermelon", "Chewing gum", "Pickled egg", "Kebab", "Crisps", "Scotch egg", "Jelly", "Chilli"],
+}

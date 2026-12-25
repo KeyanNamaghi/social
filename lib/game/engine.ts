@@ -1,6 +1,11 @@
-import { DIAL_SCALES, IMPOSTER_WORDS, LIKELY_PROMPTS, TELEPHONE_STARTERS } from "./content"
+import { ARTIST_WORDS, DIAL_SCALES, IMPOSTER_WORDS, LIKELY_PROMPTS, TELEPHONE_STARTERS } from "./content"
+import { drawFresh, moveOn, shuffle } from "./core"
+import {
+  isShoutOver, isTeamGame, newTeamGame, teamAct, teamForce, teamNext, teamRemove, teamView, teamWaiting, type TeamGame,
+} from "./team-games"
 import {
   MIN_PLAYERS,
+  minPlayers,
   type Action,
   type Entry,
   type GameKind,
@@ -13,8 +18,8 @@ import {
 type Player = { id: string; key: string; name: string; color: number; score: number }
 
 type Imposter = {
-  kind: "imposter"
-  phase: "deal" | "clues" | "vote" | "guess" | "result"
+  kind: "imposter" | "artist"
+  phase: "deal" | "clues" | "draw" | "vote" | "guess" | "result"
   roster: string[]
   category: string
   word: string
@@ -24,6 +29,8 @@ type Imposter = {
   votes: Map<string, string>
   caught: boolean
   guess: string | null
+  /** Undercover Artist only: who draws when, and the shared picture so far. */
+  sketch: { seats: string[]; turns: string[]; turn: number; strokes: Stroke[] } | null
 }
 type Likely = {
   kind: "likely"
@@ -61,7 +68,7 @@ type Dial = {
   guesses: Map<string, number>
   scores: Map<string, number>
 }
-type Game = Imposter | Likely | Telephone | Dial
+type Game = Imposter | Likely | Telephone | Dial | TeamGame
 
 export type State = {
   v: number
@@ -75,6 +82,8 @@ const LIKELY_ROUNDS = 10
 const MAX_TELEPHONE_STEPS = 7
 const SUBMIT_GRACE = 4_000
 const MAX_DIAL_ROUNDS = 8
+const DRAWING_LAPS = 2
+const INK_COUNT = 8
 export const NAME_MAX = 14
 export const TEXT_MAX = 80
 export const CLUE_MAX = 40
@@ -86,36 +95,19 @@ export function createState(): State {
 
 // ---------- helpers ----------
 
-function shuffle<T>(items: readonly T[]): T[] {
-  const a = [...items]
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1))
-    ;[a[i], a[j]] = [a[j], a[i]]
-  }
-  return a
-}
-
-/** Draws items not yet seen tonight, starting over once they run out. */
-function drawFresh(s: State, pool: string[], n: number): string[] {
-  let fresh = pool.filter((x) => !s.used.has(x))
-  if (fresh.length < n) {
-    pool.forEach((x) => s.used.delete(x))
-    fresh = pool
-  }
-  const picked = shuffle(fresh).slice(0, n)
-  picked.forEach((x) => s.used.add(x))
-  return picked
-}
-
 const token = (s: State) => String(s.tokenSeq)
-const moveOn = (s: State) => void s.tokenSeq++
+
+/** Imposter and Undercover Artist: one person is faking it. */
+const isHiddenRole = (g: Game): g is Imposter => g.kind === "imposter" || g.kind === "artist"
 
 function waitingOn(s: State): string[] {
   const g = s.game
   if (!g) return []
   const present = g.roster.filter((id) => s.players.some((p) => p.id === id))
-  if (g.kind === "imposter") {
+  if (isTeamGame(g)) return teamWaiting(g)
+  if (isHiddenRole(g)) {
     if (g.phase === "deal") return present.filter((id) => !g.ready.has(id))
+    if (g.phase === "draw") return [g.sketch!.turns[g.sketch!.turn]]
     if (g.phase === "vote") return present.filter((id) => !g.votes.has(id))
     if (g.phase === "guess") return [g.imposterId]
   }
@@ -145,15 +137,20 @@ function leaders(votes: Map<string, string>): string[] {
 
 function startGame(s: State, kind: GameKind) {
   const roster = shuffle(s.players.map((p) => p.id))
-  if (roster.length < MIN_PLAYERS) return
-  if (kind === "imposter") {
-    const [word] = drawFresh(s, Object.values(IMPOSTER_WORDS).flat(), 1)
-    const [category, words] = Object.entries(IMPOSTER_WORDS).find(([, list]) => list.includes(word))!
+  if (roster.length < minPlayers(kind)) return
+  if (kind === "agents" || kind === "forehead") s.game = newTeamGame(kind, roster, s.game && isTeamGame(s.game) ? s.game : null)
+  else if (kind === "imposter" || kind === "artist") {
+    const lists = kind === "artist" ? ARTIST_WORDS : IMPOSTER_WORDS
+    const [word] = drawFresh(s, Object.values(lists).flat(), 1)
+    const [category, words] = Object.entries(lists).find(([, list]) => list.includes(word))!
     s.game = {
       kind, phase: "deal", roster, category, word,
       imposterId: roster[Math.floor(Math.random() * roster.length)],
       options: shuffle([word, ...shuffle(words.filter((w) => w !== word)).slice(0, 5)]),
       ready: new Set(), votes: new Map(), caught: false, guess: null,
+      sketch: kind === "artist"
+        ? { seats: roster, turns: Array.from({ length: DRAWING_LAPS }, () => roster).flat(), turn: 0, strokes: [] }
+        : null,
     }
   } else if (kind === "likely") {
     s.game = {
@@ -270,8 +267,12 @@ function cleanStrokes(input: unknown): Stroke[] {
 function resolvePhase(s: State) {
   const g = s.game
   if (!g) return
-  if (g.kind === "imposter") {
-    if (g.phase === "deal") g.phase = "clues"
+  if (isTeamGame(g)) return teamForce(s, g)
+  if (isHiddenRole(g)) {
+    if (g.phase === "deal") g.phase = g.sketch ? "draw" : "clues"
+    else if (g.phase === "draw") {
+      if (++g.sketch!.turn >= g.sketch!.turns.length) g.phase = "vote"
+    }
     else if (g.phase === "vote") {
       const top = leaders(g.votes)
       g.caught = top.length === 1 && top[0] === g.imposterId
@@ -307,11 +308,12 @@ function award(s: State, ids: string[], points: number) {
 function next(s: State) {
   const g = s.game
   if (!g) return
-  if (g.kind === "imposter") {
+  if (isTeamGame(g)) return teamNext(s, g)
+  if (isHiddenRole(g)) {
     if (g.phase === "clues") {
       g.phase = "vote"
       moveOn(s)
-    } else if (g.phase === "result") startGame(s, "imposter")
+    } else if (g.phase === "result") startGame(s, g.kind)
   } else if (g.kind === "likely" && g.phase === "result") {
     if (g.round + 1 >= g.prompts.length) g.phase = "final"
     else {
@@ -333,7 +335,7 @@ function next(s: State) {
 }
 
 function isFinished(g: Game | null) {
-  return !g || g.phase === "result" && g.kind === "imposter" || g.phase === "final" || g.phase === "done"
+  return !g || (g.phase === "result" && isHiddenRole(g)) || g.phase === "final" || g.phase === "done" || g.phase === "over"
 }
 
 function removePlayer(s: State, id: string) {
@@ -354,7 +356,14 @@ function removePlayer(s: State, id: string) {
     g.givers = g.givers.filter((x, i) => x !== id || i <= g.round)
     if (wasGiving) nextDial(s, g)
   }
-  if (s.players.length < MIN_PLAYERS || (g.kind === "imposter" && g.phase !== "result" && g.imposterId === id)) {
+  if (g.kind === "artist" && g.phase === "draw" && g.imposterId !== id) {
+    const k = g.sketch!
+    const wasDrawing = k.turns[k.turn] === id
+    k.turns = k.turns.filter((x, i) => x !== id || i <= k.turn)
+    if (wasDrawing) resolvePhase(s)
+  }
+  const teamsBroken = isTeamGame(g) && teamRemove(s, g, id)
+  if (teamsBroken || s.players.length < MIN_PLAYERS || (isHiddenRole(g) && g.phase !== "result" && g.imposterId === id)) {
     s.game = null
     moveOn(s)
   }
@@ -365,12 +374,13 @@ function removePlayer(s: State, id: string) {
 /** Has the drawing timer run out? */
 export function isDue(s: State) {
   const g = s.game
+  if (g?.kind === "forehead") return isShoutOver(g)
   return g?.kind === "telephone" && g.phase === "play" && Date.now() > g.deadline + SUBMIT_GRACE
 }
 
 export function tick(s: State) {
-  if (s.game?.kind === "telephone" && isDue(s)) {
-    advanceTelephone(s, s.game)
+  if (isDue(s)) {
+    resolvePhase(s)
     s.v++
   }
 }
@@ -402,7 +412,7 @@ export function act(s: State, key: string, a: Action) {
   if (!me) return
   s.v++
   if (a.type === "start") {
-    if (isFinished(s.game) && ["imposter", "likely", "telephone", "dial"].includes(a.game)) startGame(s, a.game)
+    if (isFinished(s.game) && ["imposter", "likely", "telephone", "dial", "artist", "agents", "forehead"].includes(a.game)) startGame(s, a.game)
     return
   }
   if (a.type === "end") {
@@ -417,12 +427,19 @@ export function act(s: State, key: string, a: Action) {
     if (a.type === "next") return next(s)
     if (a.type === "force") return resolvePhase(s)
     if (!g.roster.includes(me.id)) return
-    if (a.type === "ready" && g.kind === "imposter" && g.phase === "deal") g.ready.add(me.id)
-    if (a.type === "vote" && (g.kind === "imposter" || g.kind === "likely") && g.phase === "vote" && g.roster.includes(a.target)) {
-      if (g.kind === "imposter" && a.target === me.id) return
+    if (isTeamGame(g)) return teamAct(s, g, me.id, a)
+    if (a.type === "submit" && g.kind === "artist" && g.phase === "draw" && g.sketch!.turns[g.sketch!.turn] === me.id) {
+      const [line] = cleanStrokes(a.strokes)
+      if (!line) return
+      g.sketch!.strokes.push({ ...line, w: 12, c: g.sketch!.seats.indexOf(me.id) % INK_COUNT })
+      return resolvePhase(s)
+    }
+    if (a.type === "ready" && isHiddenRole(g) && g.phase === "deal") g.ready.add(me.id)
+    if (a.type === "vote" && (isHiddenRole(g) || g.kind === "likely") && g.phase === "vote" && g.roster.includes(a.target)) {
+      if (isHiddenRole(g) && a.target === me.id) return
       g.votes.set(me.id, a.target)
     }
-    if (a.type === "guess" && g.kind === "imposter" && g.phase === "guess" && me.id === g.imposterId && g.options.includes(a.word)) {
+    if (a.type === "guess" && isHiddenRole(g) && g.phase === "guess" && me.id === g.imposterId && g.options.includes(a.word)) {
       g.guess = a.word
       return resolvePhase(s)
     }
@@ -469,11 +486,19 @@ export function viewFor(s: State, key: string | null, online: Set<string>): View
 function gameView(s: State, g: Game, me: string | null): GameView {
   const base = { token: token(s), roster: g.roster, waiting: waitingOn(s) }
   const playing = me !== null && g.roster.includes(me)
-  if (g.kind === "imposter") {
+  if (isTeamGame(g)) return teamView(g, me, base)
+  if (isHiddenRole(g)) {
     const unmasked = g.phase === "guess" || g.phase === "result"
     const imposter = me === g.imposterId
     return {
       ...base, kind: g.kind, phase: g.phase, category: g.category,
+      sketch: g.sketch
+        ? {
+            strokes: g.sketch.strokes, seats: g.sketch.seats, laps: DRAWING_LAPS,
+            drawer: g.phase === "draw" ? g.sketch.turns[g.sketch.turn] : null,
+            lap: Math.min(DRAWING_LAPS, Math.floor((g.sketch.turn / g.sketch.turns.length) * DRAWING_LAPS) + 1),
+          }
+        : null,
       role: playing ? { imposter, word: imposter ? null : g.word } : null,
       myVote: (me && g.votes.get(me)) ?? null,
       options: g.phase === "guess" ? g.options : null,

@@ -6,6 +6,9 @@ import type { Entry, GameKind, PlayerView, Stroke, View } from "@/lib/game/types
 
 export const GAMES: Record<GameKind, { name: string; blurb: string }> = {
   imposter: { name: "Imposter", blurb: "Everyone knows the word except one of you. Find the faker." },
+  artist: { name: "Undercover Artist", blurb: "Draw together, one line each. One of you has no idea what it is." },
+  agents: { name: "Secret Agents", blurb: "Two teams, one-word clues, and an assassin to avoid. Needs 4 or more." },
+  forehead: { name: "Forehead Words", blurb: "Phone on your forehead, team shouting clues. Needs 4 or more." },
   likely: { name: "Most Likely To", blurb: "Ten questions, secret votes, no mercy." },
   dial: { name: "On the Dial", blurb: "One clue, one hidden spot on the scale. How close can you get?" },
   telephone: { name: "Drawing Telephone", blurb: "Write it, draw it, guess it, and watch it all go wrong." },
@@ -58,12 +61,12 @@ export function StrokePath({ stroke }: { stroke: Stroke }) {
   )
 }
 
-export function Drawing({ strokes, className }: { strokes: Stroke[]; className?: string }) {
+export function Drawing({ strokes, className, empty = "Nothing was drawn!" }: { strokes: Stroke[]; className?: string; empty?: string }) {
   return (
     <svg viewBox="0 0 1000 1000" role="img" aria-label="Drawing" className={cn("aspect-square rounded-xl bg-[#fffdf6]", className)}>
       {strokes.map((s, i) => <StrokePath key={i} stroke={s} />)}
       {strokes.length === 0 && (
-        <text x="500" y="515" textAnchor="middle" fontSize="54" fill="#77776f">Nothing was drawn!</text>
+        <text x="500" y="515" textAnchor="middle" fontSize="54" fill="#77776f">{empty}</text>
       )}
     </svg>
   )

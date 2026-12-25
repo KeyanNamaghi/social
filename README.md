@@ -1,6 +1,6 @@
 # Family games night
 
-Four party games for one group in one room: **Imposter**, **Most Likely To**, **On the Dial** and **Drawing Telephone**.
+Seven party games for one group in one room: **Imposter**, **Undercover Artist**, **Secret Agents**, **Forehead Words**, **Most Likely To**, **On the Dial** and **Drawing Telephone**.
 Phones are the controllers and a TV or laptop is the shared screen. 3 to 16 players.
 
 ## Play

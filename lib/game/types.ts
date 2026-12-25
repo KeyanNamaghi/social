@@ -1,7 +1,7 @@
 export type Stroke = { c: number; w: number; p: number[] } // p = flat x,y pairs on a 1000x1000 grid
 export type Entry = { by: string } & ({ type: "text"; text: string } | { type: "drawing"; strokes: Stroke[] })
 
-export type GameKind = "imposter" | "likely" | "telephone" | "dial"
+export type GameKind = "imposter" | "likely" | "telephone" | "dial" | "artist" | "agents" | "forehead"
 
 export type PlayerView = { id: string; name: string; color: number; online: boolean; score: number }
 
@@ -14,8 +14,10 @@ type Base = {
 }
 
 export type ImposterView = Base & {
-  kind: "imposter"
-  phase: "deal" | "clues" | "vote" | "guess" | "result"
+  /** Undercover Artist is Imposter with a pen, so they share almost everything. */
+  kind: "imposter" | "artist"
+  phase: "deal" | "clues" | "draw" | "vote" | "guess" | "result"
+  sketch: { strokes: Stroke[]; seats: string[]; drawer: string | null; lap: number; laps: number } | null
   category: string
   role: { imposter: boolean; word: string | null } | null
   myVote: string | null
@@ -67,7 +69,44 @@ export type DialView = Base & {
   scores: { id: string; score: number }[]
 }
 
-export type GameView = ImposterView | LikelyView | TelephoneView | DialView
+export type Team = 0 | 1
+export type Owner = Team | "neutral" | "assassin"
+type TeamBase = Base & { teams: [string[], string[]]; myTeam: Team | null }
+
+export type AgentsView = TeamBase & {
+  kind: "agents"
+  phase: "teams" | "clue" | "pick" | "over"
+  spymaster: boolean
+  /** `owner` is null unless this viewer is allowed to know. */
+  words: { word: string; shown: boolean; owner: Owner | null }[]
+  turn: Team
+  clue: { word: string; count: number } | null
+  left: number
+  picks: Record<string, number>
+  needed: number
+  remaining: [number, number]
+  winner: Team | null
+  last: number | null
+}
+
+export type ForeheadView = TeamBase & {
+  kind: "forehead"
+  phase: "teams" | "ready" | "shout" | "recap" | "over"
+  guesser: string | null
+  team: Team
+  turn: number
+  total: number
+  packs: string[]
+  pack: string
+  words: string[]
+  marks: boolean[]
+  correct: number
+  msLeft: number
+  roundMs: number
+  scores: [number, number]
+}
+
+export type GameView = ImposterView | LikelyView | TelephoneView | DialView | AgentsView | ForeheadView
 
 export type View = { v: number; tag: string; me: string | null; players: PlayerView[]; game: GameView | null }
 
@@ -83,5 +122,13 @@ export type Action =
   | { type: "guess"; token: string; word: string }
   | { type: "submit"; token: string; text?: string; strokes?: Stroke[]; choice?: number }
   | { type: "slide"; token: string; value: number }
+  | { type: "team"; token: string; op: "switch" | "lead" | "shuffle" }
+  | { type: "clue"; token: string; word: string; count: number }
+  | { type: "pick"; token: string; index: number }
+  | { type: "pass"; token: string }
+  | { type: "pack"; token: string; pack: string }
+  | { type: "marks"; token: string; marks: boolean[]; done?: boolean }
 
 export const MIN_PLAYERS = 3
+/** Team games need two on each side. */
+export const minPlayers = (kind: GameKind) => (kind === "agents" || kind === "forehead" ? 4 : MIN_PLAYERS)

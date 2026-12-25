@@ -4,6 +4,9 @@ import { useParty } from "@/hooks/use-party"
 import type { DialView, ImposterView, LikelyView, TelephoneView, View } from "@/lib/game/types"
 import { Avatar, Countdown, EntryBody, GAMES, nameList, playerOf } from "./bits"
 import { Dial } from "./dial"
+import { ArtistTv } from "./tv-artist"
+import { AgentsTv, ForeheadTv } from "./tv-teams"
+import { Lead, Progress, Title } from "./tv-bits"
 
 type Props<G> = { view: View; game: G; at: number }
 
@@ -22,7 +25,10 @@ export function Tv({ address, code, qr, hosted }: { address: string; code: strin
             <span>Join at {address}{code && `, code ${code}`}</span>
           </header>
           <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-[1.4em] text-center">
-            {game.kind === "imposter" && <ImposterTv {...{ view, game, at }} />}
+            {(game.kind === "imposter" || (game.kind === "artist" && game.phase === "deal")) && <ImposterTv {...{ view, game, at }} />}
+            {game.kind === "artist" && game.phase !== "deal" && <ArtistTv {...{ view, game }} />}
+            {game.kind === "agents" && <AgentsTv {...{ view, game }} />}
+            {game.kind === "forehead" && <ForeheadTv {...{ view, game, at }} />}
             {game.kind === "likely" && <LikelyTv {...{ view, game, at }} />}
             {game.kind === "dial" && <DialTv {...{ view, game, at }} />}
             {game.kind === "telephone" && <TelephoneTv {...{ view, game, at }} />}
@@ -58,32 +64,8 @@ function Welcome({ view, address, code, qr, hosted }: { view: View; address: str
   )
 }
 
-const Title = ({ children }: { children: React.ReactNode }) => (
-  <h1 className="font-heading max-w-[18ch] text-[4.2em] leading-[1.02] font-bold text-balance">{children}</h1>
-)
-const Lead = ({ children }: { children: React.ReactNode }) => <p className="text-[1.6em] text-balance text-muted-foreground">{children}</p>
-
-/** Everyone in the round, dimmed until they've done their bit. */
-function Progress({ view, game }: { view: View; game: { roster: string[]; waiting: string[] } }) {
-  return (
-    <ul className="flex flex-wrap justify-center gap-[1.2em]">
-      {game.roster.map((id) => {
-        const p = playerOf(view, id)
-        const done = !game.waiting.includes(id)
-        return (
-          <li key={id} className={`flex flex-col items-center gap-[0.3em] transition-opacity ${done ? "" : "opacity-45"}`}>
-            <Avatar player={p} className="size-[3em]" />
-            <span>{p.name}</span>
-            <span className="text-[0.85em] text-muted-foreground">{done ? "Ready" : "Waiting"}</span>
-          </li>
-        )
-      })}
-    </ul>
-  )
-}
-
 function ImposterTv({ view, game }: Props<ImposterView>) {
-  if (game.phase === "deal") return <><Title>Look at your phone</Title><Lead>One of you is the imposter. Give nothing away.</Lead><Progress view={view} game={game} /></>
+  if (game.phase === "deal") return <><Title>Look at your phone</Title><Lead>{game.kind === "artist" ? "One of you doesn't know what you're drawing. Give nothing away." : "One of you is the imposter. Give nothing away."}</Lead><Progress view={view} game={game} /></>
   if (game.phase === "clues") {
     return (
       <>
